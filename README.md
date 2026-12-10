@@ -41,8 +41,9 @@ rule are in [docs/competition-rules.md](docs/competition-rules.md).
 [Docker](https://docs.docker.com/get-docker/) (Docker Desktop on Windows and
 macOS, and it must be running), [uv](https://docs.astral.sh/uv/getting-started/installation/)
 and GNU make. uv downloads Python 3.12 for you if needed.
-On Windows, use **Git Bash** and install make with `scoop install make` (or
-`choco install make`).
+On Windows, install make with `scoop install make` (or `choco install make`),
+then run make from any terminal: PowerShell, cmd or Git Bash. Recipes always run
+in the Git Bash that comes with Git for Windows.
 
 ```bash
 git clone https://github.com/Icar0S/SDC-Testing-Competition-2027.git
@@ -217,13 +218,15 @@ To draw one test (lane, trajectory, observed and predicted OOB point) as a PNG:
 
 | Problem | Fix |
 |---|---|
-| `make: command not found` (Windows) | `scoop install make` (or `choco install make`), and run make from **Git Bash** |
+| `make: command not found` (Windows) | `scoop install make` (or `choco install make`), then open a new terminal |
+| `Git Bash was not found in ...` (Windows) | Install [Git for Windows](https://git-scm.com/download/win), or tell make where it is: `make <command> GIT_ROOT="D:/Tools/Git"` |
+| `'git-lfs' was not found on your path`, or a script runs in Linux (`uname -r` shows `microsoft`) | `bash scripts/...` typed in PowerShell or cmd starts **WSL's** bash, not Git Bash. Use the `make` commands, which always use Git Bash, or run scripts from a Git Bash terminal |
 | `Cannot connect to the Docker daemon` | Start Docker Desktop (or `sudo systemctl start docker`) and wait until it is ready |
 | `port is already allocated` / `address already in use` on 50051 | Another tool is running: `docker ps`, then `make docker-stop`; or use `make docker-run PORT=50052` and `TARGET=localhost:50052` |
 | gRPC `failed to connect to all addresses` / `no tool answering` | Start the tool first (`make docker-run` or `make serve`) and check its log |
-| The official evaluator cannot reach `localhost:50051` (Docker Desktop) | Our scripts publish the port with `-p`, which `--net=host` containers can reach. If that still fails, enable *Settings → Resources → Network → Enable host networking*, or use `TOOL_URI=host.docker.internal:50051 make eval-official` |
+| The official evaluator cannot reach `localhost:50051` (Docker Desktop) | Our scripts publish the port with `-p`, which `--net=host` containers can reach. If that still fails, enable *Settings → Resources → Network → Enable host networking*, or use `make eval-official TOOL_URI=host.docker.internal:50051` |
 | MongoDB `ServerSelectionTimeoutError` | Run `make sensodat-up`. It is idempotent and restarts the `sdc-mongo` container |
-| Port 27017 is taken by a local MongoDB | `MONGO_PORT=27018 make sensodat-up`, then pass `ARGS="--mongo-uri mongodb://localhost:27018"` and `SENSODAT_URI=mongodb://localhost:27018` |
+| Port 27017 is taken by a local MongoDB | `make sensodat-up MONGO_PORT=27018`, then pass `ARGS="--mongo-uri mongodb://localhost:27018"` to the eval commands and `SENSODAT_URI=mongodb://localhost:27018` to `make eval-official` |
 | `cache file ... does not exist` / `is empty` | Run `make sensodat-up` (it exports `data/cache/campaign_11_frenetic.json.gz`) |
 | A shell script fails with `$'\r': command not found` | The file got Windows line endings. Run `git config core.autocrlf false` and check out again; `.gitattributes` forces LF |
 | Paths like `/tmp/x` turn into `C:/Program Files/Git/tmp/x` | Git Bash path conversion. Our scripts set `MSYS_NO_PATHCONV=1`; do the same in your own commands |

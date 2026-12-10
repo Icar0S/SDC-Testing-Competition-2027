@@ -2,10 +2,30 @@
 #
 # Variables you can override:  make eval-local STRATEGY=never_fails ARGS="--limit 100"
 #
-# Windows: run make from Git Bash (or WSL). Install make with
-# `scoop install make` or `choco install make`.
+# Windows: run make from any terminal (PowerShell, cmd, Git Bash). It needs Git for
+# Windows, and make itself (`scoop install make` or `choco install make`).
 
 .DEFAULT_GOAL := help
+
+# ---- Windows: run every recipe with Git Bash's tools ---------------------------
+# From PowerShell or cmd, the first "bash" on PATH is usually WSL's
+# (C:\Windows\System32\bash.exe). It would run our scripts inside Linux, where
+# uv, git-lfs and this checkout's .venv do not exist, and there is no awk for
+# `make help`. Git for Windows ships the bash these recipes are tested with:
+# SHELL makes make use it for recipes that need a shell, and PATH covers the
+# simple ones that make starts directly (`bash scripts/...`, `awk ...`). Same
+# result from PowerShell, cmd or Git Bash.
+empty :=
+space := $(empty) $(empty)
+ifeq ($(OS),Windows_NT)
+  GIT_ROOT ?= $(patsubst %/mingw64/libexec/git-core,%,$(shell git --exec-path))
+  ifeq ($(wildcard $(subst $(space),\$(space),$(GIT_ROOT)/bin/bash.exe)),)
+    $(error Git Bash was not found in "$(GIT_ROOT)". Install Git for Windows \
+      (https://git-scm.com/download/win), or pass GIT_ROOT=<folder where Git is installed>)
+  endif
+  SHELL := $(GIT_ROOT)/bin/bash.exe
+  export PATH := $(GIT_ROOT)/bin;$(GIT_ROOT)/mingw64/bin;$(GIT_ROOT)/usr/bin;$(PATH)
+endif
 
 UV        ?= uv
 RUN       := $(UV) run
