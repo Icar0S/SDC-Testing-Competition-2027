@@ -1,0 +1,9 @@
+# Normalise line endings to LF everywhere.
+# Why: shell scripts and the Dockerfile run inside Linux containers, where a
+# CRLF line ending breaks them ("bad interpreter"), and `make proto` must
+# regenerate the committed stubs byte-for-byte on every OS.
+* text=auto eol=lf
+
+*.png binary
+*.bson binary
+*.gz binary
