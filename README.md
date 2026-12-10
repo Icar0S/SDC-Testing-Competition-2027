@@ -150,11 +150,11 @@ Every run also writes a CSV with one row per test
 5-fold cross-validation on `campaign_11_frenetic` (866 tests, 299 OOB at
 threshold 0.5), measured with `make eval-local`:
 
-| Strategy | Exact match | F1 (will fail) | Within ±5 (failing) | Median index error | Fit time | Answer time |
+| Strategy | Exact match | F1 (will fail) | Within ±5 (failing) | Median index error | Fit time (per fold) | Answer time (mean) |
 |---|---|---|---|---|---|---|
 | `never_fails` | **65.5 %** | 0.000 | 0.0 % | n/a | 0.000 s | 0.001 ms |
 | `random_point` | 0.2 % | 0.513 | 5.4 % | 61.0 | 0.000 s | 0.002 ms |
-| `max_curvature` | 13.3 % | 0.515 | 15.4 % | 21.0 | 4.3 s | 0.055 ms |
+| `max_curvature` | 13.3 % | 0.515 | 15.4 % | 21.0 | about 4 s | 0.05 ms |
 
 Three lessons for the next strategy:
 1. **Two thirds of the tests pass**, so answering `-1` everywhere is already
