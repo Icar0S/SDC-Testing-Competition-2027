@@ -10,6 +10,7 @@ from sdc_minimizer.strategies import (
     available_strategies,
     create_strategy,
 )
+from sdc_minimizer.strategies.curve_danger import _best_threshold, find_curves, point_features
 from sdc_minimizer.strategies.max_curvature import MaxCurvature, _best_f1_threshold
 
 ROADS = [
@@ -27,7 +28,12 @@ def assert_valid(index, road):
 
 
 def test_registry_keys_match_class_names_and_have_descriptions():
-    assert set(available_strategies()) == {"never_fails", "random_point", "max_curvature"}
+    assert set(available_strategies()) == {
+        "never_fails",
+        "random_point",
+        "max_curvature",
+        "curve_danger",
+    }
     for name, cls in STRATEGIES.items():
         assert cls.name == name
         assert cls.description
@@ -107,3 +113,48 @@ def test_best_f1_threshold_separates_scores_and_keeps_ties_together():
     assert _best_f1_threshold(scores, np.array([False, False, True, True])) == 0.3
     tied = np.array([0.5, 0.5, 0.1])
     assert _best_f1_threshold(tied, np.array([True, False, False])) == 0.5
+
+
+def test_curve_danger_finds_one_left_curve_and_no_curve_on_a_straight():
+    _, curves = find_curves(turning_road(n_straight=30, radius=10.0, angle_deg=90.0).points)
+    assert len(curves) == 1
+    curve = curves[0]
+    assert curve.direction == 1  # left turn
+    assert 27 <= curve.start <= 32
+    assert 8.0 < curve.min_radius_m < 12.0
+    assert 60.0 < curve.turn_deg < 100.0
+    assert find_curves(straight_road().points)[1] == []
+    assert point_features(straight_road().points)[:, 0].sum() == 0  # never "in a curve"
+
+
+def test_curve_danger_untrained_answers_minus_one():
+    strategy = create_strategy("curve_danger")
+    assert {strategy.predict(road) for road in ROADS} == {-1}
+    assert strategy.hazard(turning_road(radius=10.0).points).shape == (
+        len(turning_road(radius=10.0)),
+    )
+
+
+def test_curve_danger_learns_that_sharp_curves_fail_at_their_exit():
+    sharp = [turning_road(n_straight=n, radius=8.0, test_id=f"sharp{n}") for n in range(20, 44, 2)]
+    gentle = [turning_road(n_straight=n, radius=50.0, test_id=f"gentle{n}") for n in (20, 30, 40)]
+    exits = [find_curves(road.points)[1][0].end for road in sharp]
+    training = [_execution_leaving_at(r, e) for r, e in zip(sharp, exits, strict=True)]
+    training += [_execution_passing(road) for road in gentle]
+
+    strategy = create_strategy("curve_danger")
+    strategy.fit(training)
+
+    assert strategy.predict(gentle[0]) == -1
+    assert strategy.predict(sharp[0]) == exits[0]
+
+
+def test_best_threshold_prefers_minus_one_unless_failures_are_hit():
+    probability = np.array([0.9, 0.8, 0.1])
+    index = np.array([10, 20, 30])
+    # Top test is an exact hit, the second a miss on a passing test.
+    assert _best_threshold(probability, index, np.array([10, -1, -1])) == 0.9
+    # The only failure is missed: never predict an OOB.
+    assert _best_threshold(probability, index, np.array([12, -1, -1])) == float("inf")
+    # ...unless a tolerance of 2 points counts it as a hit.
+    assert _best_threshold(probability, index, np.array([12, -1, -1]), tolerance=2) == 0.9
