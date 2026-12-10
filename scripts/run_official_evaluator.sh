@@ -7,6 +7,8 @@
 #   make docker-run       # our tool on localhost:50051
 #
 # Usage: make eval-official      (or: bash scripts/run_official_evaluator.sh)
+#        make official-name      (or: bash scripts/run_official_evaluator.sh name)
+#                                 only checks the connection: no MongoDB needed
 #
 # Environment overrides:
 #   TOOL_URI          where the evaluator finds our tool (default: localhost:50051)
@@ -42,6 +44,9 @@ docker build --quiet -t "${EVALUATOR_IMAGE}" "${EVALUATOR_DIR}"
 
 step "3/5 evaluator name"
 evaluator name
+if [[ "${1:-}" == "name" ]]; then
+    exit 0
+fi
 
 if [[ "${SKIP_INITIALIZE:-0}" == "1" ]]; then
     step "4/5 evaluator initialize (skipped: SKIP_INITIALIZE=1)"

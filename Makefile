@@ -21,7 +21,7 @@ export MSYS_NO_PATHCONV := 1
 
 .PHONY: help install lock proto lint format test selfcheck serve \
         docker-build docker-run docker-stop docker-check-offline \
-        sensodat-up sensodat-down eval-local eval-grpc eval-official \
+        sensodat-up sensodat-down eval-local eval-grpc eval-official official-name \
         verify-ground-truth sync-proto plot clean
 
 help: ## Show this list of commands
@@ -84,6 +84,9 @@ eval-local: ## Evaluate a strategy in-process with 5-fold CV (STRATEGY=..., ARGS
 
 eval-grpc: ## Evaluate the running tool over gRPC, like the evaluator (TARGET=...)
 	$(RUN) python -m evaluation.run_grpc --target $(TARGET) $(ARGS)
+
+official-name: ## Build the upstream evaluator and ask the running tool for its name
+	bash scripts/run_official_evaluator.sh name
 
 eval-official: ## Build the upstream evaluator and run it against the running tool
 	bash scripts/run_official_evaluator.sh
