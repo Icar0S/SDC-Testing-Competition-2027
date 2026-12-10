@@ -1,0 +1,265 @@
+# sdc-minimizer: SDC Testing Competition 2027
+
+This repository holds our tool for the
+[SDC Testing Competition 2027](https://github.com/christianbirchler-org/sdc-testing-competition/blob/main/competitions/2027.md)
+at ICST 2027 (San Sebastián). Given the road of a self-driving-car test, the tool
+predicts **where the car will first leave its lane**, without running the
+simulator, so the simulation can be shortened to the part that matters. It is a
+gRPC server in a Docker container. Around it, the repository has a local
+evaluation harness, scripts for the official evaluator and the SensoDat
+dataset, and docs that explain every piece.
+
+**Tool deadline: 15 January 2027 (AoE).**
+
+## The task in one picture
+
+A test case is a list of road points. BeamNG's autopilot drives the car in the
+lane to the **right** of the centre line. Our tool answers with the index of the
+road point nearest to where the car first drives out of bounds (OOB), or `-1` if
+it never does.
+
+```text
+   road points (index)          what the car does                  our answer
+   0 ─ 1 ─ 2 ─ ... ─ 40 ─ ...   stays in the lane all the way  ──▶  -1  (test passes)
+   0 ─ 1 ─ 2 ─ ... ─ 40 ─ ...   leaves the lane near point 40  ──▶  40  (test fails there)
+```
+
+```mermaid
+flowchart LR
+    A["Road: [(x0,y0), (x1,y1), ... (xn,yn)]"] -->|Minimize| B[sdc-minimizer]
+    B --> C["index of the first OOB road point<br/>or -1 = passes"]
+    D["Executed tests: road + trajectory + verdict"] -.->|"Initialize (optional training)"| B
+```
+
+"Out of bounds" has a precise, official definition: more than 50 % of a
+2 m × 2 m box around the car lies outside the 5 m lane. Details and every other
+rule are in [docs/competition-rules.md](docs/competition-rules.md).
+
+## Quickstart
+
+**Prerequisites:** [Git](https://git-scm.com/),
+[Docker](https://docs.docker.com/get-docker/) (Docker Desktop on Windows and
+macOS, and it must be running), [uv](https://docs.astral.sh/uv/getting-started/installation/)
+and GNU make. uv downloads Python 3.12 for you if needed.
+On Windows, install make with `scoop install make` (or `choco install make`),
+then run make from any terminal: PowerShell, cmd or Git Bash. Recipes always run
+in the Git Bash that comes with Git for Windows.
+
+```bash
+git clone https://github.com/Icar0S/SDC-Testing-Competition-2027.git
+cd SDC-Testing-Competition-2027
+make install          # creates .venv with Python 3.12 and every dependency (uv.lock)
+make test             # about 100 unit tests, about 15 seconds
+make docker-build     # builds the competition image from tool/
+make docker-run       # starts the tool on localhost:50051 (keep this terminal open)
+```
+
+In a **second terminal**, ask the tool for its name with the **official
+evaluator**. This command clones the competition repository and builds its
+evaluator image the first time:
+
+```bash
+make official-name
+```
+
+You should see:
+
+```text
+start tool evaluator
+name of the tool: sdc-minimizer
+```
+
+`make help` lists every command. Stop the tool with Ctrl+C in the first
+terminal (or `make docker-stop`).
+
+> **Why uv?** It installs Python itself and resolves dependencies in seconds.
+> It also writes one cross-platform lock file (`uv.lock`), so everyone gets the
+> same versions. The Docker image does not need uv: it installs from
+> `tool/requirements.lock`, a hash-pinned export of the same lock.
+
+## Running evaluations
+
+First, get the data. This step runs once, downloads about 225 MB, and needs
+Docker:
+
+```bash
+make sensodat-up      # SensoDat campaign_11_frenetic -> MongoDB container + local cache file
+```
+
+Then choose how close to the real competition you want to be:
+
+| Command | What it does | Needs |
+|---|---|---|
+| `make eval-local STRATEGY=max_curvature` | Calls the strategy in-process with 5-fold cross-validation. Fast, and the right loop for developing ideas. | the cache |
+| `make eval-grpc` | Streams the data through gRPC to the **running tool**, the way the evaluator does, and times it on the client side. | `make docker-run` |
+| `make eval-official` | Builds and runs the **official evaluator** (`name`, `initialize`, `minimize --evaluation`) and summarises its output with our metrics. | `make docker-run`, MongoDB |
+| `make verify-ground-truth` | Checks that our OOB labels equal the official evaluator's on every test. | the cache |
+
+Pass extra options with `ARGS`, for example
+`make eval-local STRATEGY=never_fails ARGS="--oob-threshold 0.25 --limit 200"`.
+See all of them with `uv run python -m evaluation.run_local --help`.
+
+### Reading the output
+
+```text
+==========================================================================
+ Local evaluation of strategy 'max_curvature'
+   data:    campaign_11_frenetic.json.gz (cache), 866 tests
+   split:   5-fold cross-validation
+   OOB:     more than 50% of the car outside the lane
+==========================================================================
+ Headline
+   exact match, all tests (estimated == observed)                  13.3 %
+     tests / observed failing / predicted failing         866 / 299 / 718
+ Pass/fail classification  (positive class = "will fail")
+   accuracy                                                        43.1 %
+   precision                                                       36.5 %
+   recall                                                          87.6 %
+   F1                                                               0.515
+ Localization on observed failing tests  (n = 299)
+   exact index hit rate                                             1.3 %
+   within +-1 road points                                           2.0 %
+   within +-3 road points                                           8.7 %
+   within +-5 road points                                          15.4 %
+ Index error on correctly predicted failures  (n = 262)
+   mean absolute error (road points)                                 44.0
+   median absolute error (road points)                               21.0
+ Timing
+   initialization (fit), mean per run                             4.307 s
+   minimization per test: mean                                   0.055 ms
+   ...
+```
+
+* **Exact match** is the share of tests where our answer equals the official
+  label, including `-1` on passing tests. It is our best guess at the
+  organizers' "accuracy".
+* **Pass/fail classification** asks only whether we predicted *a* failure (any
+  index) when there was one.
+* **Localization** asks, among tests that really failed, how often our index was
+  exactly right or within ±k road points (road points are about 0.9 m apart).
+* **Index error** is the distance in road points, for failures we predicted
+  correctly.
+* **Timing** covers initialization (`fit`) and the per-test answer time, both
+  part of the official ranking.
+
+Every run also writes a CSV with one row per test
+(`test_id, observed, estimated, abs_error, time_ms`) to `results/`.
+**The official scoring formula is not published yet**, so these are proxy metrics.
+
+### Current baselines
+
+5-fold cross-validation on `campaign_11_frenetic` (866 tests, 299 OOB at
+threshold 0.5), measured with `make eval-local`:
+
+| Strategy | Exact match | F1 (will fail) | Within ±5 (failing) | Median index error | Fit time (per fold) | Answer time (mean) |
+|---|---|---|---|---|---|---|
+| `never_fails` | **65.5 %** | 0.000 | 0.0 % | n/a | 0.000 s | 0.001 ms |
+| `random_point` | 0.2 % | 0.513 | 5.4 % | 61.0 | 0.000 s | 0.002 ms |
+| `max_curvature` | 13.3 % | 0.515 | 15.4 % | 21.0 | about 4 s | 0.05 ms |
+
+Three lessons for the next strategy:
+1. **Two thirds of the tests pass**, so answering `-1` everywhere is already
+   65.5 % exact. A failure prediction pays off only when it is both likely and
+   well placed.
+2. **Curvature helps with *where*, not *whether*.** The sharpest turn lands
+   closer to the OOB point than chance (median error 21 vs 61 points). But every
+   road has a turn tighter than about 25 m, so curvature alone cannot tell
+   passing roads from failing ones.
+3. **The official flow trains and tests on the same data.** Run with
+   `ARGS="--split none"` to reproduce it: `max_curvature` then reaches 17.2 %
+   exact match, identical per test to the official evaluator's output.
+
+## Project structure
+
+| Path | Purpose |
+|---|---|
+| `tool/` | **Everything that ships to the competition**: `Dockerfile`, `LICENSE.md`, `README.md` for the organizers, `requirements.lock`, and the `sdc_minimizer` package |
+| `tool/src/sdc_minimizer/server.py` | The gRPC server, a thin adapter that converts, delegates and never crashes |
+| `tool/src/sdc_minimizer/strategies/` | The prediction algorithms; add yours here |
+| `tool/src/sdc_minimizer/geometry.py` | Lane, out-of-bounds rule, curvature (the official ground-truth logic) |
+| `tool/src/sdc_minimizer/generated/` | gRPC stubs made by `make proto`; do not edit |
+| `proto/` | The official `interface_2027.proto`, vendored unchanged |
+| `evaluation/` | Local harness: dataset loading, ground truth, metrics, runners (not shipped) |
+| `scripts/` | SensoDat setup, official evaluator, offline check, proto sync, plotting |
+| `tests/` | Unit and integration tests (`make test`) |
+| `docs/` | [Architecture](docs/architecture.md), [competition rules](docs/competition-rules.md), [adding a strategy](docs/adding-a-strategy.md) |
+| `.github/workflows/ci.yml` | CI: lint, tests, stub and lock freshness, Docker image offline check |
+
+Generated and downloaded files (`data/`, `results/`, `.cache/`) are git-ignored.
+
+## Adding a strategy
+
+1. Create `tool/src/sdc_minimizer/strategies/my_idea.py` with a `Strategy`
+   subclass: set `name` and `description`, and implement `predict(road)` and,
+   optionally, `fit(executions)`.
+2. Add the class to `_REGISTERED` in `strategies/__init__.py`.
+3. Run `make test`, then `make eval-local STRATEGY=my_idea`.
+
+The step-by-step tutorial, with a complete working example, is in
+[docs/adding-a-strategy.md](docs/adding-a-strategy.md).
+
+To draw one test (lane, trajectory, observed and predicted OOB point) as a PNG:
+`make plot ARGS="--test-id mt_set5/frenetic/test-656"`.
+
+## Competition constraints checklist
+
+- [x] Implements the official `interface_2027.proto` unchanged; `Name`, `Initialize` and `Minimize` were tested with the official evaluator
+- [x] Listens on port **50051**; works with `--net=host`
+- [x] Works **offline** (`make docker-check-offline` runs it with `--network none`)
+- [x] Everything is baked into the image at build time; the base image is pinned by digest and the dependencies by hash
+- [x] Self-contained **`tool/`** directory with its own `Dockerfile`
+- [x] **`LICENSE.md`** in `tool/` (MIT)
+- [ ] **Pre-built image** pushed to a registry and linked in `tool/README.md`
+- [ ] Final tool name chosen (`TOOL_NAME` in `tool/src/sdc_minimizer/config.py`)
+- [ ] License confirmed by the team (the upstream repository is GPL-3.0; see [competition rules](docs/competition-rules.md))
+- [ ] GPU: not used yet. If a model needs it, switch the base image (see the note in `tool/Dockerfile`)
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `make: command not found` (Windows) | `scoop install make` (or `choco install make`), then open a new terminal |
+| `Git Bash was not found in ...` (Windows) | Install [Git for Windows](https://git-scm.com/download/win), or tell make where it is: `make <command> GIT_ROOT="D:/Tools/Git"` |
+| `'git-lfs' was not found on your path`, or a script runs in Linux (`uname -r` shows `microsoft`) | `bash scripts/...` typed in PowerShell or cmd starts **WSL's** bash, not Git Bash. Use the `make` commands, which always use Git Bash, or run scripts from a Git Bash terminal |
+| `Cannot connect to the Docker daemon` | Start Docker Desktop (or `sudo systemctl start docker`) and wait until it is ready |
+| `port is already allocated` / `address already in use` on 50051 | Another tool is running: `docker ps`, then `make docker-stop`; or use `make docker-run PORT=50052` and `TARGET=localhost:50052` |
+| gRPC `failed to connect to all addresses` / `no tool answering` | Start the tool first (`make docker-run` or `make serve`) and check its log |
+| The official evaluator cannot reach `localhost:50051` (Docker Desktop) | Our scripts publish the port with `-p`, which `--net=host` containers can reach. If that still fails, enable *Settings → Resources → Network → Enable host networking*, or use `make eval-official TOOL_URI=host.docker.internal:50051` |
+| MongoDB `ServerSelectionTimeoutError` | Run `make sensodat-up`. It is idempotent and restarts the `sdc-mongo` container |
+| Port 27017 is taken by a local MongoDB | `make sensodat-up MONGO_PORT=27018`, then pass `ARGS="--mongo-uri mongodb://localhost:27018"` to the eval commands and `SENSODAT_URI=mongodb://localhost:27018` to `make eval-official` |
+| `cache file ... does not exist` / `is empty` | Run `make sensodat-up` (it exports `data/cache/campaign_11_frenetic.json.gz`) |
+| A shell script fails with `$'\r': command not found` | The file got Windows line endings. Run `git config core.autocrlf false` and check out again; `.gitattributes` forces LF |
+| Paths like `/tmp/x` turn into `C:/Program Files/Git/tmp/x` | Git Bash path conversion. Our scripts set `MSYS_NO_PATHCONV=1`; do the same in your own commands |
+| CI says the stubs or the lock file are stale | Run `make proto` or `make lock` and commit the result |
+
+## Team, license and citation
+
+**Team:** *TODO: names, affiliations, contact.*
+
+**License:** MIT, see [LICENSE.md](LICENSE.md). `proto/interface_2027.proto`,
+and the stubs generated from it, come from the competition repository, which is
+GPL-3.0.
+
+**Citation:** *TODO: add the BibTeX of our tool paper (due 20 Feb 2027).*
+
+```bibtex
+@inproceedings{sdc-minimizer-2027,
+  title     = {TODO: sdc-minimizer at the SDC Testing Competition 2027},
+  author    = {TODO},
+  booktitle = {Proceedings of the IEEE International Conference on Software Testing,
+               Verification and Validation Workshops (ICSTW)},
+  year      = {2027}
+}
+```
+
+We use the SensoDat dataset; please cite it as well:
+
+```bibtex
+@inproceedings{sensodat,
+  author    = {Christian Birchler and Cyrill Rohrbach and Timo Kehrer and Sebastiano Panichella},
+  title     = {SensoDat: Simulation-based Sensor Dataset of Self-driving Cars},
+  booktitle = {21st IEEE/ACM International Conference on Mining Software Repositories (MSR)},
+  year      = {2024},
+  doi       = {10.1145/3643991.3644891}
+}
+```

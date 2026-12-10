@@ -1,0 +1,45 @@
+"""Repository invariants that are easy to break by accident."""
+
+import re
+import tomllib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PROTO = ROOT / "proto" / "interface_2027.proto"
+GENERATED = ROOT / "tool" / "src" / "sdc_minimizer" / "generated"
+MARKER = "// ---- upstream content starts below this line ----"
+
+
+def test_tool_directory_has_its_own_identical_license():
+    # The competition wants a LICENSE.md next to the submitted tool.
+    assert (ROOT / "tool" / "LICENSE.md").read_bytes() == (ROOT / "LICENSE.md").read_bytes()
+
+
+def test_vendored_proto_records_its_source_and_starts_with_upstream_content():
+    text = PROTO.read_text(encoding="utf-8")
+    header, body = text.split(MARKER + "\n", 1)
+    assert "// Source:" in header and "christianbirchler-org/sdc-testing-competition" in header
+    assert body.startswith('syntax = "proto3";')
+    for name in ("Name", "Initialize", "Minimize", "roadPoint", "testId", "hasFailed"):
+        assert name in body
+
+
+def test_generated_stubs_import_through_the_package():
+    grpc_stub = (GENERATED / "interface_2027_pb2_grpc.py").read_text(encoding="utf-8")
+    assert "from sdc_minimizer.generated import interface_2027_pb2" in grpc_stub
+
+
+def test_runtime_dependencies_are_pinned_and_locked_for_docker():
+    project = tomllib.loads((ROOT / "tool" / "pyproject.toml").read_text(encoding="utf-8"))
+    lock = (ROOT / "tool" / "requirements.lock").read_text(encoding="utf-8")
+    for requirement in project["project"]["dependencies"]:
+        name, version = requirement.split("==")
+        assert re.search(rf"^{re.escape(name)}=={re.escape(version)}\b", lock, re.MULTILINE), name
+
+
+def test_server_path_does_not_depend_on_mongodb():
+    # pymongo is only for evaluation tooling; it must never ship in the image.
+    lock = (ROOT / "tool" / "requirements.lock").read_text(encoding="utf-8")
+    assert "pymongo" not in lock
+    for module in (ROOT / "tool" / "src").rglob("*.py"):
+        assert "pymongo" not in module.read_text(encoding="utf-8"), module
