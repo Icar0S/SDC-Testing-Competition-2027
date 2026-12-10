@@ -108,23 +108,35 @@ FEATURE_NAMES: tuple[str, ...] = (
     "prev_turn",  # total heading change of the previous curve / 90 degrees
     "position",  # distance from the start / 100 m (the car speeds up)
     "curve_index",  # how many curves came before / 3
+    # Radius classes of the current curve. On SensoDat the share of curves the
+    # car fails in rises steeply as the radius drops to ~18 m and is flat below.
+    "radius_below_16",  # 1 if the curve's apex radius is below 16 m
+    "radius_16_18",
+    "radius_18_20",
+    "radius_20_25",
 )
+
+#: Upper bounds (metres) of the radius classes above, in the same order.
+RADIUS_CLASSES_M: tuple[float, ...] = (16.0, 18.0, 20.0, 25.0)
 
 # Weights fitted on all 866 tests of SensoDat campaign_11_frenetic (OOB 0.5),
 # used when Initialize is never called. Order: intercept, then FEATURE_NAMES,
 # applied to standardized features (see _FALLBACK_MEAN / _FALLBACK_STD).
 # Regenerate with: uv run python -m sdc_minimizer.strategies.curve_danger
 _FALLBACK_WEIGHTS: tuple[float, ...] = (
-    -7.09389, -1.59678, 0.794486, -0.183573, 1.0528, 0.536568, -0.0109268, -0.54694,
-    -0.196252, 0.510437, 0.369896, 0.0711258, 0.0622003, -0.0764289, -0.0427796, 0.665146,
+    -7.20756, -1.5491, 0.789915, -0.205575, 0.269973, 0.532613, 0.0438276, -0.594223,
+    -0.273469, 0.545592, 0.370895, 0.0675527, 0.0647572, -0.0724921, -0.0859926, 0.707411,
+    0.777831, 0.760393, 0.490352, 0.392657,
 )  # fmt: skip
 _FALLBACK_MEAN: tuple[float, ...] = (
     0.764712, 0.273767, 0.349314, 0.398627, 0.366978, 2.1711, 1.94848, 0.468818,
-    0.896549, 0.208932, 0.296968, 0.209615, 0.332764, 0.809329, 0.308503,
+    0.896549, 0.208932, 0.296968, 0.209615, 0.332764, 0.809329, 0.308503, 0.207371,
+    0.151852, 0.106317, 0.131335,
 )  # fmt: skip
 _FALLBACK_STD: tuple[float, ...] = (
     0.424179, 0.17709, 0.170618, 0.253889, 0.48198, 2.57057, 2.63096, 0.58049,
-    0.859092, 0.219662, 0.456922, 0.407034, 0.534457, 0.51077, 0.379683,
+    0.859092, 0.219662, 0.456922, 0.407034, 0.534457, 0.51077, 0.379683, 0.405424,
+    0.358878, 0.308243, 0.337766,
 )  # fmt: skip
 # On that data no threshold beats answering -1 under exact match, so untrained
 # the strategy answers -1 (like never_fails) while still exposing ``hazard``.
@@ -230,6 +242,9 @@ def point_features(points: Points) -> NDArray[np.float64]:
         )
         features[zone, col["prev_turn"]] = previous.turn_deg / 90.0 if previous else 0.0
         features[zone, col["curve_index"]] = index / 3.0
+        radius_class = int(np.searchsorted(RADIUS_CLASSES_M, curve.min_radius_m, side="right"))
+        if radius_class < len(RADIUS_CLASSES_M):
+            features[zone, col["radius_below_16"] + radius_class] = 1.0
         previous_end_s = s[curve.end]
         previous = curve
     return features
