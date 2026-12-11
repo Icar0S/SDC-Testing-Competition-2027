@@ -1,19 +1,22 @@
-"""Proxy metrics for a minimization tool, a readable summary table, and a CSV.
+"""Metrics for a minimization tool, a readable summary table, and a CSV.
 
-The official scoring formula is **not published yet**. The organizers say the
-ranking considers accuracy (observed vs. estimated index), initialization time
-and minimization time. These metrics are our proxy:
+The 2027 rules rank tools on accuracy of the predicted location, initialization
+time and minimization time, and define no tolerance for the location. We read
+"accuracy" as **closest to the true point**, in two steps:
 
-* **Exact match (all tests)**: share of tests where ``estimated == observed``,
-  counting a correct ``-1`` on a passing test. This is the most literal reading
-  of "accuracy" in the official evaluator's report.
-* **Pass/fail classification**, with "will fail" (``index != -1``) as the
-  positive class: accuracy, precision, recall, F1.
+1. **Right pass/fail decision** (headline): ``-1`` on a passing test, any road
+   point on a failing one. This is the pass/fail *accuracy*; precision, recall
+   and F1 treat "will fail" (``index != -1``) as the positive class.
+2. **Distance to the true point** (headline) on correctly predicted failures
+   (both indices ``!= -1``): mean and median of ``|estimated - observed|``. A
+   pass/fail error has no meaningful distance, so it is counted in step 1 only.
+
+Also reported:
+
 * **Localization on failing tests** (``observed != -1``): exact index hit rate,
-  and "within +-k points" for k = 1, 3, 5. A ``-1`` answer counts as a miss.
-* **Index error on true positives** (both indices ``!= -1``): mean and median of
-  ``|estimated - observed|``. A pass/fail error has no meaningful distance, so
-  this only measures *where* we place failures we correctly predicted.
+  and "within +-k points" for k = 1, 3, 5, 10. A ``-1`` answer counts as a miss.
+* **Exact match (all tests)**: share of tests where ``estimated == observed``.
+  The strictest reading of "accuracy": only a perfect index counts.
 * **Timing**: initialization (fit) time and per-test minimization time.
 """
 
@@ -27,7 +30,7 @@ from pathlib import Path
 import numpy as np
 
 NO_OOB = -1
-WITHIN_K = (1, 3, 5)
+WITHIN_K = (1, 3, 5, 10)
 
 
 @dataclass(frozen=True)
@@ -149,31 +152,36 @@ def format_summary(summary: Summary, title: str, details: Mapping[str, str] | No
     def row(label: str, value: str) -> None:
         lines.append(f"   {label:<50}{value:>20}")
 
-    section("Headline")
-    row("exact match, all tests (estimated == observed)", _pct(s.exact_match))
+    section("Headline  (closest to the true point)")
+    row("right pass/fail decisions (-1 vs. a road point)", _pct(s.accuracy))
+    row(
+        f"median distance, found failures (n = {s.n_true_positive})",
+        _num(s.median_abs_error, ".1f", " road points"),
+    )
     row(
         "  tests / observed failing / predicted failing",
         f"{s.n_tests} / {s.n_failing} / {s.n_predicted_failing}",
     )
     section('Pass/fail classification  (positive class = "will fail")')
-    row("accuracy", _pct(s.accuracy))
     row("precision", _pct(s.precision))
     row("recall", _pct(s.recall))
     row("F1", _num(s.f1, ".3f"))
+    section(f"Distance on correctly predicted failures  (n = {s.n_true_positive})")
+    row("mean absolute error (road points)", _num(s.mean_abs_error, ".1f"))
+    row("median absolute error (road points)", _num(s.median_abs_error, ".1f"))
     section(f"Localization on observed failing tests  (n = {s.n_failing})")
     row("exact index hit rate", _pct(s.exact_hit_rate_failing))
     for k, value in s.within_k_failing.items():
         row(f"within +-{k} road points", _pct(value))
-    section(f"Index error on correctly predicted failures  (n = {s.n_true_positive})")
-    row("mean absolute error (road points)", _num(s.mean_abs_error, ".1f"))
-    row("median absolute error (road points)", _num(s.median_abs_error, ".1f"))
+    section("Strictest reading")
+    row("exact match, all tests (estimated == observed)", _pct(s.exact_match))
     section("Timing")
     row("initialization (fit), mean per run", _num(s.init_time_s, ".3f", " s"))
     row("minimization per test: mean", _num(s.minimize_mean_ms, ".3f", " ms"))
     row("minimization per test: median", _num(s.minimize_median_ms, ".3f", " ms"))
     row("minimization per test: p95", _num(s.minimize_p95_ms, ".3f", " ms"))
     lines.append("=" * width)
-    lines.append(" Proxy metrics: the official scoring formula is not published yet.")
+    lines.append(" Our reading of the rules' accuracy: right pass/fail, then closest point.")
     return "\n".join(lines)
 
 

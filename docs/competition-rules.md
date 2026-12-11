@@ -84,10 +84,17 @@ docker run --rm --net=host evaluator-image --tool-uri localhost:50051 minimize -
 ## Ranking
 
 The organizers list three criteria: **time to initialize**, **time to run the
-minimization**, and **accuracy** of the predicted location. **No formula has
-been published.** The evaluator prints observed and estimated indices but does
-not aggregate them or measure time. Our metrics in
-[`evaluation/metrics.py`](../evaluation/metrics.py) are a proxy.
+minimization**, and **accuracy** of the predicted location. **No formula and no
+tolerance have been published.** The evaluator prints observed and estimated
+indices but does not aggregate them or measure time.
+
+**Our reading (team decision):** the upstream repository and `2027.md` are our
+only source, and we do not ask the organizers. Without a stated tolerance, the
+closer the answer to the true point, the better. So
+[`evaluation/metrics.py`](../evaluation/metrics.py) puts two numbers first:
+right pass/fail decisions (`-1` vs. a road point), then the distance to the true
+point on correctly predicted failures. Exact match stays in the report as the
+strictest reading.
 
 ## Evaluation environment
 
