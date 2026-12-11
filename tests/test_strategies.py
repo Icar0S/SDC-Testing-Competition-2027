@@ -10,7 +10,12 @@ from sdc_minimizer.strategies import (
     available_strategies,
     create_strategy,
 )
-from sdc_minimizer.strategies.curve_danger import _best_threshold, find_curves, point_features
+from sdc_minimizer.strategies.curve_danger import (
+    _best_threshold,
+    find_curves,
+    median_index,
+    point_features,
+)
 from sdc_minimizer.strategies.max_curvature import MaxCurvature, _best_f1_threshold
 
 ROADS = [
@@ -127,15 +132,17 @@ def test_curve_danger_finds_one_left_curve_and_no_curve_on_a_straight():
     assert point_features(straight_road().points)[:, 0].sum() == 0  # never "in a curve"
 
 
-def test_curve_danger_untrained_answers_minus_one():
+def test_curve_danger_untrained_uses_its_builtin_model():
     strategy = create_strategy("curve_danger")
+    assert strategy.is_trained
+    # The sample roads are short and gentle by SensoDat standards: no failure.
     assert {strategy.predict(road) for road in ROADS} == {-1}
     assert strategy.hazard(turning_road(radius=10.0).points).shape == (
         len(turning_road(radius=10.0)),
     )
 
 
-def test_curve_danger_learns_that_sharp_curves_fail_at_their_exit():
+def test_curve_danger_learns_that_sharp_curves_fail_near_their_exit():
     sharp = [turning_road(n_straight=n, radius=8.0, test_id=f"sharp{n}") for n in range(20, 44, 2)]
     gentle = [turning_road(n_straight=n, radius=50.0, test_id=f"gentle{n}") for n in (20, 30, 40)]
     exits = [find_curves(road.points)[1][0].end for road in sharp]
@@ -146,15 +153,24 @@ def test_curve_danger_learns_that_sharp_curves_fail_at_their_exit():
     strategy.fit(training)
 
     assert strategy.predict(gentle[0]) == -1
-    assert strategy.predict(sharp[0]) == exits[0]
+    # The median of the exit distribution: at the exit or one point before it.
+    assert exits[0] - 1 <= strategy.predict(sharp[0]) <= exits[0]
 
 
-def test_best_threshold_prefers_minus_one_unless_failures_are_hit():
-    probability = np.array([0.9, 0.8, 0.1])
-    index = np.array([10, 20, 30])
-    # Top test is an exact hit, the second a miss on a passing test.
-    assert _best_threshold(probability, index, np.array([10, -1, -1])) == 0.9
-    # The only failure is missed: never predict an OOB.
-    assert _best_threshold(probability, index, np.array([12, -1, -1])) == float("inf")
-    # ...unless a tolerance of 2 points counts it as a hit.
-    assert _best_threshold(probability, index, np.array([12, -1, -1]), tolerance=2) == 0.9
+def test_best_threshold_makes_the_most_right_pass_fail_decisions():
+    p_fail = np.array([0.9, 0.8, 0.3, 0.1])
+    # The two riskiest roads fail: predict a failure from 0.8 up.
+    assert _best_threshold(p_fail, np.array([True, True, False, False])) == 0.8
+    # Only the riskiest fails: stop there, the next would be a wrong alarm.
+    assert _best_threshold(p_fail, np.array([True, False, False, False])) == 0.9
+    # Nothing fails: always answer -1.
+    assert _best_threshold(p_fail, np.zeros(4, dtype=bool)) == float("inf")
+
+
+def test_median_index_minimizes_the_expected_distance():
+    # 30 % on point 1, 25 % on points 4 and 5: the likeliest point is 1, but 4
+    # is closer to the truth on average (expected distance 1.4 vs 2.2 points).
+    p_first = np.array([0.0, 0.3, 0.0, 0.0, 0.25, 0.25])
+    assert median_index(p_first) == 4
+    assert median_index(np.array([0.0, 0.0, 1.0])) == 2
+    assert median_index(np.zeros(3)) == 0

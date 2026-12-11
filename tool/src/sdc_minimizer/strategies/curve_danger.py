@@ -26,12 +26,16 @@ How it works:
    point, ``P_first[i] = h[i] * prod_{j<i}(1 - h[j])``, and the probability that
    the test passes, ``prod_j (1 - h[j])``. Only the first OOB matters because
    the simulation stops there.
-5. We answer the most likely OOB point if its probability (summed over
-   ``+-MATCH_TOLERANCE`` points) is at least ``decision_threshold``, else
-   ``-1``. ``fit`` tunes that threshold to maximize exact matches on the
-   training data. Exact-match scoring makes a failure
-   prediction expensive: a wrong index scores nothing, while ``-1`` is right on
-   every passing test, so the threshold is usually high.
+5. Two decisions, matching how we read the rules' "accuracy" (no tolerance is
+   published, so the closer to the true point, the better):
+
+   * **Fail or pass?** We predict a failure when ``P(fail) = 1 - P(pass)``
+     reaches ``decision_threshold``, else we answer ``-1``. ``fit`` tunes that
+     threshold to make the most right pass/fail decisions on the training data.
+   * **Where?** We answer the **median** of ``P(first OOB at i | fail)``. The
+     median is the answer with the smallest expected distance to the true point.
+     The likeliest point (the mode) is only best when nothing but an exact hit
+     counts.
 """
 
 from __future__ import annotations
@@ -64,11 +68,6 @@ EXIT_ZONE_POINTS = 6
 CONSECUTIVE_GAP_M = 15.0
 #: L2 regularization of the logistic hazard model.
 L2_PENALTY = 1.0
-#: How far (in road points) an answer may be from the true index and still count
-#: as right when ``fit`` tunes the decision threshold. 0 = exact match, which is
-#: our proxy for the official score (not published yet). With a tolerance ``k``
-#: the answer is the point with the most first-OOB probability within ``+-k``.
-MATCH_TOLERANCE = 0
 
 
 @dataclass(frozen=True)
@@ -138,9 +137,9 @@ _FALLBACK_STD: tuple[float, ...] = (
     0.859092, 0.219662, 0.456922, 0.407034, 0.534457, 0.51077, 0.379683, 0.405424,
     0.358878, 0.308243, 0.337766,
 )  # fmt: skip
-# On that data no threshold beats answering -1 under exact match, so untrained
-# the strategy answers -1 (like never_fails) while still exposing ``hazard``.
-_FALLBACK_THRESHOLD: float = float("inf")
+# P(fail) from which a failure is predicted: the most right pass/fail decisions
+# on that same data.
+_FALLBACK_THRESHOLD: float = 0.552014
 
 
 def heading_change(points: Points) -> NDArray[np.float64]:
@@ -283,18 +282,29 @@ def first_oob_distribution(hazard: NDArray[np.float64]) -> tuple[NDArray[np.floa
     return p_first, p_pass
 
 
-def best_answer(p_first: NDArray[np.float64], tolerance: int = 0) -> tuple[int, float]:
-    """Return ``(index, probability)`` of the likeliest first OOB within ``+-tolerance``."""
-    window = np.convolve(p_first, np.ones(2 * tolerance + 1), mode="same")
-    index = int(np.argmax(window))
-    return index, float(window[index])
+def median_index(p_first: NDArray[np.float64]) -> int:
+    """Return the median of ``P(first OOB at i | the test fails)``.
+
+    Of all answers, the median has the smallest expected distance
+    ``|answer - true index|``. Example: with 30 % of the probability on point 1
+    and 25 % on each of points 4 and 5, the likeliest point is 1, but 4 is
+    closer to the truth on average.
+    """
+    total = float(p_first.sum())
+    if total <= 0.0:
+        return int(np.argmax(p_first))
+    cdf = np.cumsum(p_first) / total
+    return min(int(np.searchsorted(cdf, 0.5)), len(p_first) - 1)
 
 
 class CurveDanger(Strategy):
-    """Learn how dangerous each curve point is; answer the likeliest first OOB or ``-1``."""
+    """Learn how dangerous each curve point is; answer the median exit point or ``-1``."""
 
     name = "curve_danger"
-    description = "Hazard model on curve shape (sharpness, entry/exit, S-bends); -1 unless sure."
+    description = (
+        "Hazard model on curve shape (sharpness, entry/exit, S-bends); "
+        "predicts a failure when it is the likelier outcome."
+    )
 
     def __init__(self, settings: Settings | None = None) -> None:
         super().__init__(settings)
@@ -348,54 +358,49 @@ class CurveDanger(Strategy):
         design = np.column_stack([np.ones(len(x)), (x - self.mean) / self.std])
         self.weights = fit_logistic(design, y)
 
-        # Tune the decision threshold for exact matches on the training data.
-        best_p, best_i = [], []
-        for features in all_features:
-            h = _sigmoid(self.weights[0] + ((features - self.mean) / self.std) @ self.weights[1:])
-            index, probability = best_answer(first_oob_distribution(h)[0], MATCH_TOLERANCE)
-            best_i.append(index)
-            best_p.append(probability)
-        self.decision_threshold = _best_threshold(
-            np.array(best_p), np.array(best_i), np.array(labels), MATCH_TOLERANCE
+        # Tune the fail/pass threshold for the most right decisions on the training data.
+        p_fail = np.array(
+            [
+                1.0
+                - first_oob_distribution(
+                    _sigmoid(self.weights[0] + ((f - self.mean) / self.std) @ self.weights[1:])
+                )[1]
+                for f in all_features
+            ]
         )
+        self.decision_threshold = _best_threshold(p_fail, np.array(labels) != NO_OOB)
         logger.info(
-            "curve_danger: fitted on %d tests (%d failing); predict an OOB when P >= %.3f",
+            "curve_danger: fitted on %d tests (%d failing); predict an OOB when P(fail) >= %.3f",
             len(usable),
             sum(label != NO_OOB for label in labels),
             self.decision_threshold,
         )
 
     def predict(self, road: Road) -> int:
-        """Return the likeliest first-OOB index if it is likely enough, else ``-1``."""
+        """Return the median first-OOB index if a failure is likely enough, else ``-1``."""
         if not self.is_trained or len(road) < 2 * CURVATURE_WINDOW + 1:
             return NO_OOB
-        p_first, _ = first_oob_distribution(self.hazard(road.points))
-        index, probability = best_answer(p_first, MATCH_TOLERANCE)
-        return index if probability >= self.decision_threshold else NO_OOB
+        p_first, p_pass = first_oob_distribution(self.hazard(road.points))
+        if 1.0 - p_pass < self.decision_threshold:
+            return NO_OOB
+        return median_index(p_first)
 
 
-def _best_threshold(
-    probability: NDArray[np.float64],
-    index: NDArray[np.int64],
-    label: NDArray[np.int64],
-    tolerance: int = 0,
-) -> float:
-    """Return the threshold on ``probability`` that maximizes correct answers.
+def _best_threshold(p_fail: NDArray[np.float64], failing: NDArray[np.bool_]) -> float:
+    """Return the threshold on ``P(fail)`` that makes the most right pass/fail decisions.
 
-    Predicting an OOB on test ``k`` is right if ``label[k]`` is an OOB within
-    ``tolerance`` points of ``index[k]``; answering ``-1`` is right if
-    ``label[k] == -1``. Ties go to the higher threshold, which predicts fewer
-    failures.
+    Roads with ``p_fail >= threshold`` get a failure prediction, the others
+    ``-1``. Each failing road above the threshold is one more right decision,
+    each passing road above it one more wrong one. Ties go to the higher
+    threshold (fewer failure predictions); ``inf`` means "always answer -1".
     """
-    failing = label != NO_OOB
-    hit = failing & (np.abs(index - label) <= tolerance)
-    order = np.argsort(-probability, kind="stable")
-    gain = hit[order].astype(float) - (~failing[order]).astype(float)
+    order = np.argsort(-p_fail, kind="stable")
+    gain = np.where(failing[order], 1.0, -1.0)
     cumulative = np.concatenate(([0.0], np.cumsum(gain)))
     best = int(np.argmax(cumulative))  # first maximum: fewest failure predictions
     if best == 0:
         return float("inf")
-    return float(probability[order][best - 1])
+    return float(p_fail[order][best - 1])
 
 
 def _print_fallback() -> None:  # pragma: no cover - maintenance helper
