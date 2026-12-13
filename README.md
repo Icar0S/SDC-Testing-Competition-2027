@@ -103,71 +103,79 @@ See all of them with `uv run python -m evaluation.run_local --help`.
 
 ```text
 ==========================================================================
- Local evaluation of strategy 'max_curvature'
+ Local evaluation of strategy 'curve_danger'
    data:    campaign_11_frenetic.json.gz (cache), 866 tests
    split:   5-fold cross-validation
    OOB:     more than 50% of the car outside the lane
 ==========================================================================
- Headline
-   exact match, all tests (estimated == observed)                  13.3 %
-     tests / observed failing / predicted failing         866 / 299 / 718
+ Headline  (closest to the true point)
+   right pass/fail decisions (-1 vs. a road point)                 70.6 %
+   median distance, found failures (n = 97)              11.0 road points
+     tests / observed failing / predicted failing         866 / 299 / 150
  Pass/fail classification  (positive class = "will fail")
-   accuracy                                                        43.1 %
-   precision                                                       36.5 %
-   recall                                                          87.6 %
-   F1                                                               0.515
+   precision                                                       64.7 %
+   recall                                                          32.4 %
+   F1                                                               0.432
+ Distance on correctly predicted failures  (n = 97)
+   mean absolute error (road points)                                 21.5
+   median absolute error (road points)                               11.0
  Localization on observed failing tests  (n = 299)
-   exact index hit rate                                             1.3 %
-   within +-1 road points                                           2.0 %
-   within +-3 road points                                           8.7 %
-   within +-5 road points                                          15.4 %
- Index error on correctly predicted failures  (n = 262)
-   mean absolute error (road points)                                 44.0
-   median absolute error (road points)                               21.0
+   exact index hit rate                                             0.7 %
+   ...
+   within +-10 road points                                         15.1 %
+ Strictest reading
+   exact match, all tests (estimated == observed)                  59.6 %
  Timing
-   initialization (fit), mean per run                             4.307 s
-   minimization per test: mean                                   0.055 ms
+   initialization (fit), mean per run                             3.115 s
+   minimization per test: mean                                   0.334 ms
    ...
 ```
 
-* **Exact match** is the share of tests where our answer equals the official
-  label, including `-1` on passing tests. It is our best guess at the
-  organizers' "accuracy".
-* **Pass/fail classification** asks only whether we predicted *a* failure (any
-  index) when there was one.
+The 2027 rules rank tools on **accuracy of the predicted location**, **time to
+initialize** and **time to minimize**, and define no tolerance for the
+location. We read accuracy as "closest to the true point", in two steps:
+
+* **Right pass/fail decisions** (headline): `-1` on a passing test, any road
+  point on a failing one. Precision, recall and F1 detail the failure
+  predictions.
+* **Distance** (headline): for failures we predicted correctly, how many road
+  points our answer is from the true one (road points are about 0.9 m apart).
 * **Localization** asks, among tests that really failed, how often our index was
-  exactly right or within ±k road points (road points are about 0.9 m apart).
-* **Index error** is the distance in road points, for failures we predicted
-  correctly.
-* **Timing** covers initialization (`fit`) and the per-test answer time, both
-  part of the official ranking.
+  exactly right or within ±k road points.
+* **Exact match** is the strictest reading: only a perfect index counts. It
+  rewards answering `-1` almost everywhere, so it is not our target.
+* **Timing** covers initialization (`fit`) and the per-test answer time.
 
 Every run also writes a CSV with one row per test
 (`test_id, observed, estimated, abs_error, time_ms`) to `results/`.
-**The official scoring formula is not published yet**, so these are proxy metrics.
 
 ### Current baselines
 
 5-fold cross-validation on `campaign_11_frenetic` (866 tests, 299 OOB at
 threshold 0.5), measured with `make eval-local`:
 
-| Strategy | Exact match | F1 (will fail) | Within ±5 (failing) | Median index error | Fit time (per fold) | Answer time (mean) |
+| Strategy | Right pass/fail | Median distance (found failures) | Predicted failures (right) | Exact match | Fit time (per fold) | Answer time (mean) |
 |---|---|---|---|---|---|---|
-| `never_fails` | **65.5 %** | 0.000 | 0.0 % | n/a | 0.000 s | 0.001 ms |
-| `random_point` | 0.2 % | 0.513 | 5.4 % | 61.0 | 0.000 s | 0.002 ms |
-| `max_curvature` | 13.3 % | 0.515 | 15.4 % | 21.0 | about 4 s | 0.05 ms |
+| `never_fails` | 65.5 % | n/a | 0 | 65.5 % | 0.000 s | 0.001 ms |
+| `random_point` | 34.5 % | 61 points | 866 (299) | 0.2 % | 0.000 s | 0.001 ms |
+| `max_curvature` | 43.1 % | 21 points | 718 (262) | 13.3 % | about 3 s | 0.03 ms |
+| `curve_danger` | **70.6 %** | **11 points** | 150 (97) | 59.6 % | about 3 s | 0.33 ms |
 
-Three lessons for the next strategy:
-1. **Two thirds of the tests pass**, so answering `-1` everywhere is already
-   65.5 % exact. A failure prediction pays off only when it is both likely and
-   well placed.
+Four lessons for the next strategy:
+1. **Two thirds of the tests pass**, so answering `-1` everywhere already makes
+   65.5 % right decisions. Predict a failure only where it is the likelier
+   outcome.
 2. **Curvature helps with *where*, not *whether*.** The sharpest turn lands
-   closer to the OOB point than chance (median error 21 vs 61 points). But every
-   road has a turn tighter than about 25 m, so curvature alone cannot tell
-   passing roads from failing ones.
-3. **The official flow trains and tests on the same data.** Run with
-   `ARGS="--split none"` to reproduce it: `max_curvature` then reaches 17.2 %
-   exact match, identical per test to the official evaluator's output.
+   closer to the OOB point than chance (median distance 21 vs 61 points). But
+   every road has a turn tighter than about 25 m, so curvature alone cannot
+   tell passing roads from failing ones.
+3. **Answer the median, not the likeliest point.** When the closest answer
+   wins, the median of the predicted exit positions has the smallest expected
+   distance. Even then, the exact index is hard: the car is recorded about every
+   2 m, so the label itself moves by 1 to 3 road points.
+4. **The official flow trains and tests on the same data.** Run with
+   `ARGS="--split none"` to reproduce it, identical per test to the official
+   evaluator's output.
 
 ## Project structure
 

@@ -67,7 +67,7 @@ The local harness in `evaluation/` is not shipped:
 |---|---|
 | `dataset.py` | Read SensoDat from MongoDB (same fields as the evaluator), cache it as `.json.gz` |
 | `ground_truth.py` | Label executions with the official rule; `verify` it against the upstream code |
-| `metrics.py` | Proxy metrics, the console table, the per-test CSV |
+| `metrics.py` | Metrics (right pass/fail, then distance), the console table, the per-test CSV |
 | `run_local.py` | In-process evaluation with k-fold cross-validation |
 | `run_grpc.py` | Evaluation of the running tool over gRPC, timed on the client side |
 | `official_report.py` | Our metrics computed from the official evaluator's console output |
