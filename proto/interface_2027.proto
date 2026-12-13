@@ -1,0 +1,64 @@
+// Vendored copy of the official SDC Testing Competition 2027 gRPC interface.
+// Source:   https://github.com/christianbirchler-org/sdc-testing-competition/blob/6fdc775cdce0be16a86786f10178d063de8e312d/tools/minimizers/interface_2027.proto
+// Fetched:  2026-12-10 (upstream branch 'main', commit 6fdc775cdce0be16a86786f10178d063de8e312d)
+// License:  GPL-3.0, the license of the upstream repository.
+//
+// DO NOT EDIT. The content below the marker is byte-for-byte identical to upstream;
+// the evaluator's stubs were generated from the same file, so field names must match.
+// Refresh: bash scripts/sync_proto.sh && make proto
+// Check:   bash scripts/sync_proto.sh --check
+// ---- upstream content starts below this line ----
+syntax = "proto3";
+
+service CompetitionTool {
+  rpc Name(Empty) returns (NameReply) {}
+
+  rpc Initialize (stream SDCTestExecution) returns (InitializationReply) {}
+
+  rpc Minimize (SDCTestCase)returns (MinimizationReply) {}
+}
+
+message Empty {}
+
+message NameReply {
+  string name = 1;
+}
+
+message InitializationReply {
+  bool ok = 1;
+}
+
+message MinimizationReply {
+  string testId = 1;
+  int64 roadPoint = 2;
+}
+
+message SDCTestExecution {
+  SDCTestCase testCase = 1;
+  SDCTrajectory trajectory = 2;
+  bool hasFailed = 3;
+}
+
+message SDCTestCase {
+  string testId = 1;
+  repeated RoadPoint roadPoints = 2;
+}
+
+message RoadPoint {
+  int64 sequenceNumber = 1;
+  float x = 2;
+  float y = 3;
+}
+
+message SDCTrajectory {
+  string testId = 1;
+  int64 sequenceNumber = 2;
+  repeated TrajectoryPoint trajectoryPoints = 5;
+}
+
+message TrajectoryPoint {
+  int64 sequenceNumber = 1;
+  float x = 2;
+  float y = 3;
+}
+

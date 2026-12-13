@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:            # every branch, so work in progress is checked before a PR exists
+  pull_request:    # pull requests from forks
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1"  # Mondays: notice upstream changes to the official .proto
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-test:
+    name: Lint and tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - name: Install (Python version from .python-version, packages from uv.lock)
+        run: make install
+      - name: Lint
+        run: make lint
+      - name: Unit tests
+        run: make test
+      - name: Generated gRPC stubs are up to date
+        run: |
+          make proto
+          git diff --exit-code -- tool/src/sdc_minimizer/generated \
+            || { echo "::error::Stubs are stale: run 'make proto' and commit the result."; exit 1; }
+      - name: Lock files are up to date
+        run: |
+          uv lock --check
+          uv export --package sdc-minimizer --no-dev --no-emit-workspace --frozen \
+            --output-file tool/requirements.lock > /dev/null
+          git diff --exit-code -- tool/requirements.lock \
+            || { echo "::error::tool/requirements.lock is stale: run 'make lock' and commit it."; exit 1; }
+      - name: End-to-end self-check (in-process gRPC server)
+        run: make selfcheck
+
+  docker:
+    name: Docker image works offline
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the image
+        run: make docker-build
+      - name: Run it with --network none and call Name/Initialize/Minimize
+        run: make docker-check-offline
+
+  upstream-drift:
+    name: Vendored .proto matches upstream
+    runs-on: ubuntu-latest
+    # Informational: an upstream change must be reviewed by a person, not block our CI.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - run: make sync-proto

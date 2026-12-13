@@ -1,0 +1,74 @@
+# sdc-minimizer
+
+Our tool for the **SDC Testing Competition 2027** (ICST 2027), task: intra-scenario
+test minimization. For each road it predicts the index of the road point closest
+to where BeamNG's autopilot will first drive out of its lane, or `-1` if the test
+will pass. It implements `tools/minimizers/interface_2027.proto` unchanged.
+
+## Pre-built image
+
+> **TODO before submission:** push the image and put its link here, for example
+> `docker pull ghcr.io/<owner>/sdc-minimizer:<version>`.
+
+## Build and run
+
+```bash
+docker build -t sdc-minimizer .                       # from this directory
+docker run --rm --net=host sdc-minimizer              # serves gRPC on port 50051
+```
+
+Check it with the official evaluator:
+
+```bash
+docker run --rm --net=host evaluator-image --tool-uri localhost:50051 name
+# name of the tool: sdc-minimizer
+```
+
+The image is self-contained and needs **no network access at run time**. This
+check runs the server with networking disabled and calls it from inside the
+container:
+
+```bash
+docker run -d --name sdc-offline --network none sdc-minimizer
+docker exec sdc-offline python -m sdc_minimizer selfcheck --target localhost:50051
+docker rm -f sdc-offline
+```
+
+## Configuration
+
+All settings have defaults; override them with `docker run -e NAME=value`.
+
+| Variable            | Default         | Meaning                                                |
+|---------------------|-----------------|--------------------------------------------------------|
+| `SDC_STRATEGY`      | `max_curvature` | Prediction strategy (`never_fails`, `random_point`, `max_curvature`) |
+| `SDC_PORT`          | `50051`         | gRPC port                                              |
+| `SDC_OOB_THRESHOLD` | `0.5`           | OOB threshold used to label `Initialize` data          |
+| `SDC_SEED`          | unset           | Seed for random strategies                             |
+| `SDC_LOG_LEVEL`     | `INFO`          | `DEBUG` logs every `Minimize` call                     |
+
+## How it works
+
+* **`Initialize`** receives the executed tests, labels each one with the
+  evaluator's own OOB rule (5 m right lane, 2 m × 2 m car box, more than 50 %
+  outside), and fits the strategy. It answers `ok=true`; on any error it logs
+  the error and answers `ok=false` without crashing.
+* **`Minimize`** works with or without `Initialize`. It always answers a valid
+  index in `[-1, n-1]`, echoes the `testId`, and answers `-1` on any error.
+* **Current strategy (`max_curvature`):** predicts an OOB at the sharpest turn of
+  the road (Menger curvature over about 4.5 m) if that turn is tighter than a
+  radius learned in `Initialize` (default 14 m without training), shifted by a
+  learned index offset.
+
+The image is based on `python:3.12.16-slim-trixie`, pinned by digest, and
+installs hash-pinned dependencies (`requirements.lock`). It runs as a non-root
+user and uses no GPU.
+
+## Source and license
+
+Source code layout: `src/sdc_minimizer/` (`server.py` is the gRPC entry point,
+`strategies/` holds the algorithms). Development happens in the parent
+repository, which also contains the evaluation harness and documentation.
+
+License: MIT, see [LICENSE.md](LICENSE.md). The stubs in
+`src/sdc_minimizer/generated/` are generated from the competition's
+`interface_2027.proto` (GPL-3.0).

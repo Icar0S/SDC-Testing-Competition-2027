@@ -1,0 +1,6 @@
+# The project linter is ruff (see pyproject.toml, `make lint`). This file only
+# aligns editor extensions that run flake8/pycodestyle with ruff's settings.
+[flake8]
+max-line-length = 100
+extend-ignore = E203
+exclude = .venv,.cache,tool/src/sdc_minimizer/generated

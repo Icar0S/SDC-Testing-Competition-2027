@@ -1,0 +1,82 @@
+# Development workspace.
+#
+# Two projects live in this repository:
+#   * tool/            -> the `sdc-minimizer` package that ships to the competition
+#                         (runtime dependencies only, see tool/pyproject.toml);
+#   * this root project -> evaluation harness, tests and developer tools.
+# uv manages both as one workspace with a single lock file (uv.lock).
+[project]
+name = "sdc-minimizer-workspace"
+version = "0.1.0"
+description = "Development workspace for the sdc-minimizer competition tool."
+requires-python = ">=3.12"
+dependencies = [
+  "sdc-minimizer",
+  # MongoDB access is only needed by the dataset and evaluation tooling,
+  # never by the gRPC server, so it is not a dependency of tool/.
+  "pymongo==4.19.0",
+]
+
+[dependency-groups]
+dev = [
+  # Same version as the official evaluator; used by `make proto`.
+  "grpcio-tools==1.85.0",
+  "pytest==9.2.0",
+  "ruff==0.17.6",
+]
+# Optional: only for scripts/plot_test.py (`uv sync --group viz`).
+viz = ["matplotlib==3.11.2"]
+
+[tool.uv]
+# The root is a workspace, not an installable package.
+package = false
+default-groups = ["dev"]
+
+[tool.uv.workspace]
+members = ["tool"]
+
+[tool.uv.sources]
+sdc-minimizer = { workspace = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Lets tests import the `evaluation` package from the repository root.
+pythonpath = ["."]
+addopts = "-ra"
+markers = [
+  "dataset: needs the SensoDat cache created by `make sensodat-up` (skipped otherwise)",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["tool/src/sdc_minimizer/generated"]
+
+[tool.ruff.lint]
+select = [
+  "E", "W",  # pycodestyle
+  "F",       # pyflakes
+  "I",       # import sorting
+  "B",       # bugbear: likely bugs
+  "UP",      # modern Python syntax
+  "SIM",     # simplifications
+  "N",       # naming conventions
+  "D",       # docstrings
+  "RUF",     # ruff-specific
+]
+ignore = [
+  "D105",  # magic methods do not need docstrings
+  "D107",  # __init__ is documented on the class
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["sdc_minimizer", "evaluation"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+# gRPC dictates CamelCase method names (Name, Initialize, Minimize).
+"tool/src/sdc_minimizer/server.py" = ["N802"]
+"tests/**" = ["D", "N802"]
+"scripts/**" = ["D"]
