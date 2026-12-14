@@ -50,13 +50,7 @@ from sdc_minimizer.geometry import (
     nearest_road_point_index,
 )
 from sdc_minimizer.road_start import behind_start_input
-from sdc_minimizer.speed_model import (
-    SpeedModel,
-    road_context,
-    shifted,
-    speed_samples,
-    window_stats,
-)
+from sdc_minimizer.speed_model import SpeedModel, shifted, speed_samples, window_stats
 from sdc_minimizer.strategies.curve_danger import (
     CURVATURE_WINDOW,
     Curve,
@@ -134,7 +128,11 @@ class SpeedHazard(CurveDanger):
 
     def __init__(self, settings: Settings | None = None) -> None:
         super().__init__(settings)
-        self.speed = SpeedModel()
+        self.speed = self.new_speed_model()
+
+    def new_speed_model(self) -> SpeedModel:
+        """Return an unfitted speed model, the one :meth:`fit` trains."""
+        return SpeedModel()
 
     def point_features(self, points: Points) -> NDArray[np.float64]:
         """curve_danger's inputs, plus groups C, S, E and R once the speed model is fitted."""
@@ -142,7 +140,7 @@ class SpeedHazard(CurveDanger):
             return point_features(points)
         found = find_curves(points)
         kappa, curves = found
-        speed = self.speed.predict(road_context(kappa, cumulative_length(points)))
+        speed = self.speed.predict(kappa, cumulative_length(points))
         return np.hstack(
             [
                 point_features(points, found),
@@ -158,7 +156,7 @@ class SpeedHazard(CurveDanger):
     def fit(self, executions: Sequence[TestExecution]) -> None:
         """Fit the speed model on the trajectories, then the hazard model on all inputs."""
         # Start from curve_danger's built-in state, so inputs and weights always match.
-        self.speed = SpeedModel()
+        self.speed = self.new_speed_model()
         self.use_builtin_model()
         usable = [e for e in executions if len(e.road) >= 2 * CURVATURE_WINDOW + 1]
         if not usable:
@@ -171,15 +169,13 @@ class SpeedHazard(CurveDanger):
             for e, k in zip(usable, firsts, strict=True)
         ]
         if any(label != NO_OOB for label in labels):
-            contexts = [
-                road_context(find_curves(e.road.points)[0], cumulative_length(e.road.points))
-                for e in usable
-            ]
+            kappas = [find_curves(e.road.points)[0] for e in usable]
+            lengths = [cumulative_length(e.road.points) for e in usable]
             samples = [
                 speed_samples(e.road.points, e.trajectory.points, k)
                 for e, k in zip(usable, firsts, strict=True)
             ]
-            if not self.speed.fit(contexts, samples):
+            if not self.speed.fit(kappas, lengths, samples):
                 logger.warning(
                     "%s: too few trajectory samples; using curve_danger's inputs", self.name
                 )
