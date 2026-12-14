@@ -13,6 +13,7 @@ from __future__ import annotations
 import numpy as np
 
 from sdc_minimizer.domain import Road, TestExecution, Trajectory
+from sdc_minimizer.geometry import cumulative_length, menger_curvature
 
 #: Lateral position of the lane centre for roads that drive along +x.
 LANE_CENTER_Y = -2.5
@@ -59,6 +60,41 @@ def leaving_trajectory(road: Road, leave_at: int, offset_y: float = 3.0) -> Traj
     points = road.points + np.array([0.0, LANE_CENTER_Y])
     points[leave_at:, 1] = offset_y
     return Trajectory(points=points)
+
+
+def driven_trajectory(
+    road: Road,
+    straight_step: float = 1.0,
+    curve_step: float = 0.5,
+    leave_at: int | None = None,
+) -> Trajectory:
+    """On any road, a car in the middle of the lane that slows down in curves.
+
+    The car moves ``straight_step`` metres per trajectory sample, and
+    ``curve_step`` where the road's turn radius is below 30 m, so a speed model
+    has something to learn. With ``leave_at``, the car stops turning at road
+    point ``leave_at`` and drives straight on for 20 more samples. In a left
+    turn that takes it out of the lane, on the outside of the curve.
+    """
+    points = road.points
+    kappa = menger_curvature(points, 3)
+    s = cumulative_length(points)
+    positions: list[np.ndarray] = []
+    t = 0.0
+    while t < s[-1]:
+        i = min(int(np.searchsorted(s, t, side="right")) - 1, len(points) - 2)
+        segment = points[i + 1] - points[i]
+        length = float(np.linalg.norm(segment))
+        heading = segment / length
+        right = np.array([heading[1], -heading[0]])
+        position = points[i] + (t - s[i]) / length * segment - LANE_CENTER_Y * right
+        step = curve_step if abs(kappa[i]) > 1.0 / 30.0 else straight_step
+        if leave_at is not None and i >= leave_at:
+            positions += [position + k * step * heading for k in range(20)]
+            break
+        positions.append(position)
+        t += step
+    return Trajectory(points=np.array(positions))
 
 
 def example_executions() -> list[TestExecution]:
