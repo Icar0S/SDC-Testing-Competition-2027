@@ -63,6 +63,12 @@ All settings have defaults; override them with `docker run -e NAME=value`.
   the test is more likely to pass than to fail, and otherwise the median of
   the predicted first exit point. Without `Initialize`, it uses a hazard
   model fitted offline on SensoDat, without the speed inputs.
+* **The road start:** where a road runs back over its own start, the
+  evaluator's lane polygon (a one-sided buffer of the centre line) can leave
+  out the start of the lane, so the car starts out of bounds. The tool checks
+  this with the evaluator's own geometry and then answers the road point
+  nearest to the car's start. One more input marks roads whose later part
+  passes just behind the start, where the car sometimes rolls back off it.
 
 The image is based on `python:3.12.16-slim-trixie`, pinned by digest, and
 installs hash-pinned dependencies (`requirements.lock`). It runs as a non-root

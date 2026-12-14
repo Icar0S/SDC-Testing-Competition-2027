@@ -18,15 +18,19 @@ inputs at every road point:
   predicted speed at the curve's start and 10 points before it, the entry
   demand ``speed**2 / radius``, and the speed the car has to lose between the
   approach and the apex.
+* **R, road start** (point 0 only): 1 if a later part of the road passes just
+  behind the start, where cars sometimes roll back off the start (see
+  :mod:`sdc_minimizer.road_start`).
 
-The hazard model, the pass/fail threshold and the median answer are
-curve_danger's. Without ``Initialize``, or with too few trajectory samples to
-fit the speed model, the strategy is curve_danger itself.
+The hazard model, the pass/fail threshold, the median answer and the check for
+a car that starts outside the lane are curve_danger's. Without ``Initialize``,
+or with too few trajectory samples to fit the speed model, the strategy is
+curve_danger itself.
 
-On SensoDat (5-fold cross-validation, 5 seeds) these inputs make 1.4 more right
-pass/fail decisions per 100 tests than curve_danger, find 42 % of the failures
-instead of 33 %, and bring the median distance to the true point from 11 to 7
-road points. See ``experiments/README.md``.
+On SensoDat (5-fold cross-validation, 5 seeds) this strategy makes 72.9 % right
+pass/fail decisions, 1.4 more per 100 tests than curve_danger. It finds 47 % of
+the failures instead of 35 %, and its median distance to the true point is 7
+road points instead of 10. See ``experiments/README.md`` (Paths 1 and 6).
 """
 
 from __future__ import annotations
@@ -45,6 +49,7 @@ from sdc_minimizer.geometry import (
     first_oob_position,
     nearest_road_point_index,
 )
+from sdc_minimizer.road_start import behind_start_input
 from sdc_minimizer.speed_model import (
     SpeedModel,
     road_context,
@@ -132,13 +137,23 @@ class SpeedHazard(CurveDanger):
         self.speed = SpeedModel()
 
     def point_features(self, points: Points) -> NDArray[np.float64]:
-        """curve_danger's inputs, plus groups C, S and E once the speed model is fitted."""
+        """curve_danger's inputs, plus groups C, S, E and R once the speed model is fitted."""
         if not self.speed.is_fitted or len(points) < 2 * CURVATURE_WINDOW + 1:
             return point_features(points)
         found = find_curves(points)
         kappa, curves = found
         speed = self.speed.predict(road_context(kappa, cumulative_length(points)))
-        return np.hstack([point_features(points, found), hazard_inputs(kappa, curves, speed)])
+        return np.hstack(
+            [
+                point_features(points, found),
+                hazard_inputs(kappa, curves, speed),
+                self.start_inputs(points),
+            ]
+        )
+
+    def start_inputs(self, points: Points) -> NDArray[np.float64]:
+        """Group R, the road start: one column, see :func:`behind_start_input`."""
+        return behind_start_input(points)
 
     def fit(self, executions: Sequence[TestExecution]) -> None:
         """Fit the speed model on the trajectories, then the hazard model on all inputs."""
