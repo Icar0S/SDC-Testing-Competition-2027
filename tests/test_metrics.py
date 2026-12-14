@@ -24,7 +24,7 @@ def test_summary_metrics_on_a_hand_computed_example():
     assert s.recall == pytest.approx(2 / 3)
     assert s.f1 == pytest.approx(2 / 3)
     assert s.exact_hit_rate_failing == pytest.approx(1 / 3)
-    assert s.within_k_failing == pytest.approx({1: 1 / 3, 3: 2 / 3, 5: 2 / 3})
+    assert s.within_k_failing == pytest.approx({1: 1 / 3, 3: 2 / 3, 5: 2 / 3, 10: 2 / 3})
     assert (s.mean_abs_error, s.median_abs_error) == (1.5, 1.5)
     assert s.minimize_mean_ms == pytest.approx(3.0)
     assert s.init_time_s == 1.5
@@ -49,7 +49,18 @@ def test_empty_evaluation_is_an_error():
 
 def test_table_mentions_every_section_and_handles_missing_values():
     text = format_summary(summarize(RECORDS), "Title", {"data": "demo"})
-    for fragment in ("Title", "data:", "exact match", "F1", "within +-3", "p95", "not published"):
+    fragments = (
+        "Title",
+        "data:",
+        "right pass/fail decisions",
+        "median distance",
+        "exact match",
+        "F1",
+        "within +-10",
+        "p95",
+        "closest point",
+    )
+    for fragment in fragments:
         assert fragment in text
     assert "n/a" in format_summary(summarize([R("a", -1, -1)]), "Only passes")
 

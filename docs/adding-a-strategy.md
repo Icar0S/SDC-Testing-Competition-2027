@@ -94,6 +94,7 @@ _REGISTERED: tuple[type[Strategy], ...] = (
     NeverFails,
     RandomPoint,
     MaxCurvature,
+    CurveDanger,
     TypicalPosition,
 )
 ```
@@ -118,8 +119,8 @@ empty set, and the gRPC round trip. You get that coverage for free.
 
 On `campaign_11_frenetic`, only 34.5 % of the tests fail at the default 0.5
 threshold. `typical_position` learns that failures are rare, answers `-1` every
-time, and scores exactly like `never_fails` (65.5 % exact match). Now try the
-smaller threshold the organizers mentioned:
+time, and scores exactly like `never_fails` (65.5 % right pass/fail decisions).
+Now try the smaller threshold the organizers mentioned:
 
 ```bash
 make eval-local STRATEGY=typical_position ARGS="--oob-threshold 0.25"
@@ -127,9 +128,11 @@ make eval-local STRATEGY=never_fails      ARGS="--oob-threshold 0.25"
 ```
 
 At 0.25, 77 % of the tests fail, so `typical_position` predicts a failure
-everywhere, always at the same relative position. Its exact match falls to
-0.3 %, against 23.4 % for `never_fails`. The lesson: a failure prediction
-only pays off if it is also *well placed*. The per-test CSV in
+everywhere, always at the same relative position. Its right pass/fail decisions
+jump to 76.6 %, against 23.4 % for `never_fails`. But its median distance to
+the true point is 45 road points, about 40 m. The lesson: deciding *whether* is
+half of the job; a good strategy must also place the failure *close* to where it
+happens. The per-test CSV in
 `results/local_typical_position.csv` shows where it went wrong, and
 `make plot STRATEGY=typical_position ARGS="--test-id <id>"` draws one test.
 
