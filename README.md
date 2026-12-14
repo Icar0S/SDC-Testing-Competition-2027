@@ -202,7 +202,7 @@ Five lessons for the next strategy:
 | `experiments/` | Repeatable experiments behind the roadmap's decisions, with their results (not shipped) |
 | `scripts/` | SensoDat setup, official evaluator, offline check, proto sync, plotting |
 | `tests/` | Unit and integration tests (`make test`) |
-| `docs/` | [Status and roadmap](docs/status-and-roadmap.md), [architecture](docs/architecture.md), [competition rules](docs/competition-rules.md), [adding a strategy](docs/adding-a-strategy.md) |
+| `docs/` | [Status and roadmap](docs/status-and-roadmap.md) ([em português](docs/status-and-roadmap.pt-BR.md)), [architecture](docs/architecture.md), [competition rules](docs/competition-rules.md), [adding a strategy](docs/adding-a-strategy.md) |
 | `.github/workflows/ci.yml` | CI: lint, tests, stub and lock freshness, Docker image offline check |
 
 Generated and downloaded files (`data/`, `results/`, `.cache/`) are git-ignored.
