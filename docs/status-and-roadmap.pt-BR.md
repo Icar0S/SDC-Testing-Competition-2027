@@ -3,10 +3,10 @@
 *In English: [status-and-roadmap.md](status-and-roadmap.md). As duas versões
 dizem a mesma coisa; atualize as duas juntas.*
 
-*Última atualização: 2026-12-14, depois do Caminho 6 (falhas na largada da
-estrada) e com o `speed_hazard` como padrão da imagem (branch
-`feat/hazard-inputs`). Salvo indicação, os números são do SensoDat
-`campaign_11_frenetic` com o limiar OOB padrão de 0.5.*
+*Última atualização: 2026-12-14, depois do Caminho 7 (um perfil físico de
+velocidade, não entregue) e do primeiro passo do Caminho 5 (o limiar de
+passa/falha), na branch `feat/physics-speed`. Salvo indicação, os números são
+do SensoDat `campaign_11_frenetic` com o limiar OOB padrão de 0,5.*
 
 Esta página responde a três perguntas: o que estamos construindo, onde estamos,
 e quais próximos passos podem nos levar mais perto da melhor ferramenta
@@ -14,28 +14,36 @@ possível.
 
 ## Em resumo
 
-* **Agora:** o `speed_hazard` acerta **72,9 %** das decisões de passa/falha
+* **Agora:** o `speed_hazard` acerta **73,4 %** das decisões de passa/falha
   (sempre `-1`: 65,5 %). Nas falhas que ele encontra, a resposta fica a uma
-  mediana de **7 pontos da estrada** do ponto verdadeiro. Agora ele é o padrão
-  da imagem Docker, e o avaliador oficial dá a ele **75,4 %**.
-* **Feito em 14/12:** o padrão da imagem (era o `max_curvature`, 43,1 %) e o
-  Caminho 6: uma checagem para carros que largam fora da faixa do avaliador, e
-  uma entrada para estradas que passam logo atrás da própria largada. +0,85
-  ponto de decisões certas; testes com falha respondidos a até ±10 pontos:
-  28,2 % → 32,6 %.
-* **A lacuna está na decisão de passa/falha.** Das 235 decisões erradas a cada
-  866 testes, 160 são falhas que deixamos passar. Um terço delas parece segura
-  para o modelo (P(falha) abaixo de 0,25).
+  mediana de **6,6 pontos da estrada** do ponto verdadeiro. Ele é o padrão da
+  imagem Docker.
+* **Feito em 14/12:**
+  * o padrão da imagem (era o `max_curvature`, 43,1 %) e o Caminho 6, a
+    largada: +0,85 ponto de decisões certas;
+  * o Caminho 7, um perfil físico de velocidade no modelo de velocidade: o
+    modelo de velocidade agora é tão preciso quanto o gradient boosting, e o
+    AUC sobe em todas as seeds, mas as decisões certas não. Não entregue; o
+    código fica, desligado por padrão;
+  * o primeiro passo do Caminho 5, o limiar de passa/falha: o `speed_hazard`
+    agora prevê uma falha onde as estradas de treino falham metade das vezes
+    (uma calibração), em vez de ajustar o limiar para o máximo de decisões
+    certas nelas. +0,53 ponto de decisões certas no limiar OOB 0,5, +0,32 no
+    0,25, melhor em 4 de 5 seeds em cada um. O avaliador oficial, que pontua
+    as próprias estradas de treino, dá 75,1 % em vez de 75,4 %.
+* **A lacuna continua na decisão de passa/falha.** Das 230 decisões erradas a
+  cada 866 testes, 163 são falhas que deixamos passar. Um terço delas parece
+  segura para o modelo (P(falha) abaixo de 0,25).
 * **Melhores próximos passos, em ordem** (detalhes na
   [seção 4](#4-próximos-passos)):
-  1. colocar um perfil físico de velocidade no modelo de velocidade (1–2 dias:
-     tão preciso quanto o gradient boosting, sem a dependência dele);
-  2. mais dados de treino, se o SensoDat tiver coleções com as mesmas
+  1. mais dados de treino, se o SensoDat tiver coleções com as mesmas
      configurações (o AUC ainda sobe cerca de 0,015 cada vez que os dados
      dobram);
-  3. um limiar de decisão mais estável, e as outras checagens de robustez,
-     antes do congelamento. O Caminho 6 mostrou o custo de novo: treinar o
-     modelo de novo vira até 35 decisões no limite por seed.
+  2. decidir sobre um modelo de velocidade com gradient boosting: +0,5
+     ponto de decisões certas, mas menos testes com falha a até ±10, e o
+     scikit-learn na imagem;
+  3. o resto do Caminho 5 antes do congelamento: bagging, para decisões mais
+     estáveis, e o modelo embutido.
 * **Rebaixado:** o Caminho 2 (extremos do desvio lateral). A versão mais barata
   dele falhou, então agora ele é um diagnóstico de um dia, depois dos passos
   acima.
@@ -116,7 +124,7 @@ estamos perto dos limites que os dados permitem (seção 3).
 |---|---|---|
 | Tempo de inicialização | `speed_hazard`: cerca de 6 s para receber 866 testes e treinar com eles (rodada do avaliador oficial) | **Bom.** Não é onde a competição se decide agora. Manter abaixo de uns 10 s. |
 | Tempo de minimização | `speed_hazard`: de 1,5 a 1,8 ms por estrada na ferramenta, dependendo do dia (`curve_danger`: de 0,4 a 0,7 ms); o Caminho 6 acrescentou 0,3 ms. Cerca de 8 ms com o avaliador, o MongoDB e o Docker. | **Bom.** Acima da nossa meta de 1 ms, mas o tempo de ida e volta do próprio avaliador domina. |
-| Acurácia | `speed_hazard`: **72,9 %** de decisões certas de passa/falha em 5 seeds (65,5 % para sempre `-1`, 71,5 % para o `curve_danger`); **7 pontos da estrada** de distância mediana nas falhas encontradas (10 no `curve_danger`) | **Ainda é aqui o trabalho.** Os Caminhos 1 e 6 levaram a distância até a meta; agora a lacuna são as decisões de passa/falha. |
+| Acurácia | `speed_hazard`: **73,4 %** de decisões certas de passa/falha em 5 seeds (65,5 % para sempre `-1`, 71,5 % para o `curve_danger`); **6,6 pontos da estrada** de distância mediana nas falhas encontradas (9,8 no `curve_danger`) | **Ainda é aqui o trabalho.** Os Caminhos 1 e 6 levaram a distância até a meta; agora a lacuna são as decisões de passa/falha. |
 
 ### O que está construído
 
@@ -128,7 +136,7 @@ estamos perto dos limites que os dados permitem (seção 3).
 * **O avaliador oficial** roda de ponta a ponta contra a nossa imagem: `name`,
   `initialize`, `minimize --evaluation`.
 * **Nossa ground truth** reproduz exatamente os rótulos do avaliador, nos 866
-  testes, nos limiares 0.5 e 0.25 (`make verify-ground-truth`).
+  testes, nos limiares 0,5 e 0,25 (`make verify-ground-truth`).
 * **Um ambiente de avaliação** com três níveis:
   * `make eval-local`: no próprio processo, validação cruzada com 5 folds;
   * `make eval-grpc`: via gRPC, como o avaliador;
@@ -151,13 +159,12 @@ Validação cruzada com 5 folds (`make eval-local STRATEGY=<nome>`), 866 testes,
 | `random_point` | índice aleatório | 34,5 % | 61 pontos | 866 (299) | 0,2 % |
 | `max_curvature` | curva mais fechada, se for fechada o bastante | 43,1 % | 21 pontos | 718 (262) | 13,3 % |
 | `curve_danger` | modelo de hazard por ponto, a partir da forma da curva, depois de uma checagem da largada | 71,6 % | 10 pontos | 159 (106) | 60,0 % |
-| **`speed_hazard`** | `curve_danger` + dinâmica da curvatura + a velocidade prevista do carro em cada curva + estradas que passam logo atrás da própria largada | **72,7 %** | **6,5 pontos** | 209 (136) | 58,3 % |
+| **`speed_hazard`** | `curve_danger` + dinâmica da curvatura + a velocidade prevista do carro em cada curva + estradas que passam logo atrás da própria largada; um limiar calibrado | **74,0 %** | **7 pontos** | 194 (134) | 59,8 % |
 
-Estes números são da seed 42. Em 5 seeds, o `speed_hazard` acerta 72,9 % das
+Estes números são da seed 42. Em 5 seeds, o `speed_hazard` acerta 73,4 % das
 decisões contra 71,5 % do `curve_danger`, e a distância mediana dele fica entre
-6,5 e 7 pontos em todas as seeds. Antes do Caminho 6, a seed 42 era uma seed de
-sorte (73,1 % contra uma média de 72,1 %); agora ela fica um pouco abaixo da
-média.
+6 e 7 pontos em todas as seeds. A seed 42 fica um pouco acima da média (74,0 %
+contra 73,4 %).
 
 O avaliador oficial treina e testa nos mesmos 866 testes, então os números dele
 são um pouco otimistas:
@@ -165,8 +172,10 @@ são um pouco otimistas:
 | Avaliador oficial | Decisões certas | Distância mediana | Falhas previstas (reais) |
 |---|---|---|---|
 | `curve_danger` | 72,7 % | 10 pontos | 157 (110) |
-| `speed_hazard` | **75,4 %** | **6 pontos** | 186 (136) |
+| `speed_hazard` | **75,1 %** | **6 pontos** | 201 (142) |
 
+Com o limiar ajustado, antes do Caminho 5, o `speed_hazard` acertava 75,4 %
+aqui; o limiar ajustado é o melhor possível nas estradas em que foi ajustado.
 Antes do Caminho 6 eles acertavam 72,2 % e 74,2 %.
 
 **Como o `curve_danger` funciona:**
@@ -199,8 +208,13 @@ Antes do Caminho 6 eles acertavam 72,2 % e 74,2 %.
    parte posterior da estrada passa a menos de 5 m do ponto 5 m atrás da
    largada, onde às vezes o carro rola para trás, para fora do início da
    estrada.
-4. Todo o resto é o `curve_danger`. Sem `Initialize`, ele *é* o `curve_danger`
-   com o modelo embutido.
+4. O Caminho 5 muda o limiar. O `speed_hazard` prevê uma falha onde as
+   estradas de treino falham metade das vezes: uma calibração logística dos
+   resultados delas pela P(falha) dá cerca de 0,50 no limiar OOB 0,5 e 0,40 no
+   0,25. Um limiar ajustado para o máximo de decisões certas conta só as poucas
+   estradas perto dele, e muda mais de um conjunto de treino para outro.
+5. Todo o resto é o `curve_danger`. Sem `Initialize`, ele *é* o `curve_danger`
+   com o modelo embutido, limiar ajustado incluído.
 
 > **O padrão da imagem** desde 14 de dezembro (`SDC_STRATEGY=speed_hazard` no
 > `tool/Dockerfile`).
@@ -224,7 +238,8 @@ Antes do Caminho 6 eles acertavam 72,2 % e 74,2 %.
 | 13 | **Não há duas estradas iguais.** Para cada estrada, a outra estrada mais parecida difere em curvatura em uns 0,02 1/m ou mais em algum ponto (mediana de 0,037 1/m). Então o SensoDat não permite medir a aleatoriedade do próprio simulador. | diagnóstico: `twins` |
 | 14 | **O modelo ainda aprende com mais dados.** Com 173, 346, 520 e 693 estradas de treino, o AUC fica em 0,722, 0,739, 0,748 e 0,753: cerca de +0,015 cada vez que os dados dobram. | diagnóstico: `learning-curve` |
 | 15 | **Quase-saídas são outro tipo de evento.** A P(falha) aprendida com os rótulos no limiar 0,25 ou 0,1 ordena as falhas de 0,5 pior do que os próprios rótulos de 0,5 (AUC 0,65 e 0,58, contra 0,75). | diagnóstico: `near-miss` |
-| 16 | Um perfil físico simples de velocidade (um limite de velocidade pela curvatura, frenagem antes das curvas, aceleração depois delas) é fraco sozinho (R² 0,31). Mas, como uma entrada a mais, ele leva o modelo de velocidade em numpy de 0,816 para 0,842, perto do gradient boosting (0,847). | diagnóstico: `physics-speed` |
+| 16 | Um perfil físico de velocidade (um limite de velocidade pela curvatura, aceleração a partir do repouso, frenagem antes das curvas), bem ajustado, explica sozinho 80 % da variância da velocidade. Como uma entrada a mais, ele leva o modelo de velocidade em numpy de 0,817 para 0,848, tão alto quanto o gradient boosting (0,846), e sobe o AUC em 0,007 em todas as seeds, mas não as decisões certas. O gradient boosting, com o mesmo R², faz mais decisões certas. | Caminho 7 |
+| 17 | **Um limiar ajustado nas estradas de treino se ajusta ao ruído delas.** No `speed_hazard` ele varia de 0,44 a 0,55 entre os folds; uma calibração em todas as estradas de treino fica a menos de 0,003 de 0,5 e faz 0,5 decisão certa a mais a cada 100 testes. No limiar OOB 0,25, a P(falha) fica baixa demais no meio (estradas em 0,40–0,55 falham 56–69 % das vezes): um 0,5 fixo perde 0,8 ponto ali, e a calibração vai para cerca de 0,40 e ganha 0,3. As probabilidades do `curve_danger` têm outra forma; o limiar ajustado dele fica. | Caminho 5 |
 
 Os diagnósticos estão em
 [`experiments/next_steps_probes.py`](../experiments/next_steps_probes.py), com
@@ -244,15 +259,16 @@ os resultados em [experiments/README.md](../experiments/README.md).
 * Ele fica no MongoDB (`make sensodat-up`) e num arquivo de cache local de 4 MB
   usado por todos os comandos de avaliação.
 
-#### Checagens automáticas: 144 testes unitários (`make test`, cerca de 15 s)
+#### Checagens automáticas: 157 testes unitários (`make test`, cerca de 15 s)
 
 | Arquivo | Testes | O que protege |
 |---|---|---|
 | `test_geometry.py` | 8 | a faixa fica à direita; fração e limiar de OOB (estritamente maior que); empates de ponto mais próximo; sinal e valor da curvatura |
 | `test_ground_truth.py` | 10 | as regras do rótulo: carro dentro da faixa passa, ponto de saída conhecido, saídas pela esquerda e pela direita, só o primeiro OOB, o caso do início da estrada, desvio gradual em 0,5 e 0,25, rótulos válidos no SensoDat |
 | `test_server.py` | 39 | o contrato gRPC de cada estratégia: `Name`, `Minimize` sem `Initialize`, streams e estradas vazias, um `fit` que falha (responde `ok=false` e continua servindo), um `predict` que falha (responde `-1`), respostas fora do intervalo corrigidas, mensagens grandes |
-| `test_strategies.py` | 31 | o registro; toda estratégia responde um índice válido, treinada ou não; a lógica de limiar e de mediana do `max_curvature` e do `curve_danger`; o `speed_hazard` é igual ao `curve_danger` sem trajetórias e aprende com trajetórias completas |
-| `test_speed_model.py` | 6 | o modelo spline faz curvas onde uma reta não faz; as estatísticas de janela ficam dentro da estrada; as amostras de velocidade param no primeiro OOB; o modelo aprende que o carro desacelera nas curvas |
+| `test_strategies.py` | 32 | o registro; toda estratégia responde um índice válido, treinada ou não; a lógica de limiar e de mediana do `max_curvature` e do `curve_danger`; o limiar calibrado; o `speed_hazard` é igual ao `curve_danger` sem trajetórias, e aprende com trajetórias completas com um limiar calibrado |
+| `test_speed_model.py` | 7 | o modelo spline faz curvas onde uma reta não faz; as estatísticas de janela ficam dentro da estrada; as amostras de velocidade param no primeiro OOB; o modelo aprende que o carro desacelera nas curvas, com e sem o perfil físico |
+| `test_physics_profile.py` | 11 | os mínimos acumulados são iguais a um laço ponto a ponto; uma estrada reta; a frenagem antes de uma curva dentro dos limites; a suavização pende para trás; o ajuste recupera um perfil e nunca piora; Nelder–Mead |
 | `test_road_start.py` | 13 | uma estrada que passa de volta por cima da largada põe o carro fora da faixa, e a resposta é igual ao rótulo oficial; o limiar OOB; quais estradas passam atrás da largada; as estratégias respondem essas estradas sem treino e as deixam fora do `fit`; o `speed_hazard` aprende com o `Initialize` se os carros rolam para trás ali |
 | `test_config_and_cli.py` | 12 | os padrões batem com a competição; variáveis de ambiente e flags; erros amigáveis; a autochecagem no próprio processo |
 | `test_metrics.py` | 7 | cada métrica num exemplo calculado à mão; casos de borda; CSV; leitura da saída do avaliador oficial |
@@ -318,15 +334,15 @@ que todos os passos funcionem.
 ### O que os novos diagnósticos dizem sobre os erros do `speed_hazard`
 
 5 seeds × 5 folds, a cada 866 testes (`next_steps_probes.py --part mistakes`),
-antes do Caminho 6. Depois do Caminho 6 são 235 decisões erradas (160 falhas
-perdidas, 75 alarmes falsos), e 41 % das falhas encontradas ficam a até ±5
-pontos.
+antes do Caminho 6. Depois dos Caminhos 6 e 5 são 230 decisões erradas (163
+falhas perdidas, 67 alarmes falsos; 58 das falhas perdidas têm P(falha) abaixo
+de 0,25), e 41 % das falhas encontradas ficam a até ±5 pontos.
 
 | Pergunta | Resposta | O que significa |
 |---|---|---|
 | Que erros sobram? | 242 decisões erradas: **174 falhas perdidas**, 68 alarmes falsos | A maior parte da lacuna são falhas que o modelo não vê chegando. |
 | São casos no limite? | 74 das 242 estão a menos de 0,1 do limiar. Mas 60 das 174 falhas perdidas têm P(falha) abaixo de 0,25. | Uma ordenação melhor vira alguns casos no limite. Um terço das falhas perdidas precisa de informação que as entradas ainda não têm. |
-| O limiar está certo? | O limiar ajustado varia de 0,46 a 0,57 entre os folds. Um 0,5 fixo dá 72,6 % (melhor em 4 de 5 seeds, não em todas). Mesmo o melhor limiar escolhido nas próprias estradas de teste dá só 73,0 %. | O limiar custa no máximo 0,9 ponto. Vale deixá-lo mais estável (Caminho 5), mas não esperar mais que isso. |
+| O limiar está certo? | O limiar ajustado varia de 0,46 a 0,57 entre os folds. Um 0,5 fixo dá 72,6 % (melhor em 4 de 5 seeds, não em todas). Mesmo o melhor limiar escolhido nas próprias estradas de teste dá só 73,0 %. | O limiar custa no máximo 0,9 ponto. Vale deixá-lo mais estável (Caminho 5), mas não esperar mais que isso. **Feito:** o limiar calibrado recuperou cerca de 0,5 ponto disso (Caminho 5). |
 | As probabilidades são honestas? | Sim, com diferença de cerca de 0,05 na maioria das faixas. A faixa mais alta é confiante demais: 0,82 previsto, 0,72 observado. | Um limiar fixo de 0,5 é um padrão sensato. |
 | Quão longe ficam as falhas que encontramos? | 14 % a até ±2 pontos, 37 % a até ±5, 67 % a até ±10, e 17 % a mais de 20 pontos. As respostas saem adiantadas um pouco mais vezes do que atrasadas (56 %). | Os erros longes são quase sempre a curva errada. ±2 é mais ou menos o próprio ruído do rótulo (fato 7). |
 | Decisões perfeitas piorariam a distância? | Respondendo toda estrada que falha: distância mediana de 10, 54 % a até ±10. Só as falhas perdidas: mediana de 12. | As falhas que perdemos não são muito mais difíceis de localizar. |
@@ -334,15 +350,16 @@ pontos.
 
 ### Os melhores próximos passos, em ordem
 
-Feito em 14/12: o `speed_hazard` como padrão da imagem, e o Caminho 6
-(detalhes abaixo). O resto, ordenado pelo ganho esperado em relação ao esforço,
-com o que já medimos:
+Feito em 14/12: o `speed_hazard` como padrão da imagem, o Caminho 6, o
+Caminho 7 (não entregue) e o primeiro passo do Caminho 5 (detalhes abaixo). O
+resto, ordenado pelo ganho esperado em relação ao esforço, com o que já
+medimos:
 
 | # | Passo | Evidência até agora | Ganho esperado | Esforço | Risco |
 |---|---|---|---|---|---|
-| 1 | **Caminho 7: um perfil físico de velocidade no modelo de velocidade** | fato 16; um modelo de velocidade com gradient boosting deu +0,9 ponto de decisões certas, nas 5 seeds | +0,5 a +0,9 ponto de decisões certas, só numpy | 1–2 dias | baixo a médio |
-| 2 | **Caminho 4: mais dados de treino** | fato 14: +0,015 de AUC cada vez que os dados dobram | cerca de +0,01 de AUC e +1 ponto de decisões certas, se existirem coleções com as mesmas configurações | 2–3 dias, depois de meio dia checando as configurações | médio |
-| 3 | **Caminho 5: robustez e um limiar estável** | o limiar custa até 0,9 ponto; os novos treinos do Caminho 6 viraram de 7 a 35 decisões no limite por seed | +0,3 a +0,5 ponto, e menos surpresas | 1–2 dias | baixo |
+| 1 | **Caminho 4: mais dados de treino** | fato 14: +0,015 de AUC cada vez que os dados dobram | cerca de +0,01 de AUC e +1 ponto de decisões certas, se existirem coleções com as mesmas configurações | 2–3 dias, depois de meio dia checando as configurações | médio |
+| 2 | **Um modelo de velocidade com gradient boosting** | Caminho 7: +0,53 ponto de decisões certas, melhor em 4 de 5 seeds; 2,3 pontos a menos de testes com falha a até ±10, pior nas 5 seeds | cerca de +0,5 ponto de decisões certas, com um custo na distância | meio dia; precisa do scikit-learn na imagem (uma decisão do time) | baixo |
+| 3 | **Caminho 5, o resto: bagging e o modelo embutido** | os novos treinos viram de 7 a 35 decisões no limite por seed (Caminho 6) | menos surpresas; talvez +0,2 ponto | 1 dia | baixo |
 | 4 | **Caminho 2: extremos do desvio lateral** | o desvio médio não acrescenta nada (fato 11); quase-saídas ordenam as falhas pior (fato 15) | desconhecido | primeiro um diagnóstico de 1 dia; 3–5 dias se passar | alto |
 | 5 | **Caminho 3: um modelo de "onde" dentro da curva que falha** | 15 % das falhas encontradas ficam a mais de 20 pontos; 41 % a até ±5 | mais respostas a até ±5 | 2–3 dias | médio |
 
@@ -358,28 +375,6 @@ com o que já medimos:
   `-1`.
 
 ### Os passos em detalhe
-
-#### Caminho 7: um perfil físico de velocidade no modelo de velocidade (1–2 dias)
-
-* **Ideia:** calcular para cada estrada um perfil clássico de velocidade, como
-  fazem as ferramentas de traçado de corrida. Tirar um limite de velocidade da
-  curvatura (aceleração lateral). Somar frenagem antes das curvas e aceleração
-  na saída delas, partindo do repouso. Entregar isso ao modelo de velocidade
-  spline como uma entrada a mais.
-* **Por quê:** fato 16. Com ele, o modelo em numpy prevê a velocidade quase tão
-  bem quanto o gradient boosting (R² 0,842 contra 0,847). A velocidade do
-  gradient boosting deu 0,9 decisão certa a mais a cada 100 testes, nas 5 seeds
-  (Caminho 1), com o mesmo AUC e distância mediana de 8 em vez de 7 em 3 das 5
-  seeds. Assim chegamos a essa precisão sem colocar o scikit-learn na imagem.
-  O perfil tem parâmetros físicos, então também deve se sair melhor em
-  estradas de outros geradores.
-* **Medir:** validação cruzada pareada em 5 seeds contra o `speed_hazard`.
-  Manter se as decisões certas subirem em pelo menos 4 de 5 seeds e o AUC não
-  cair.
-* **Começar por:** `--part physics-speed`. O ajuste ali é uma busca por
-  coordenadas bem simples; um otimizador melhor e uma janela de suavização
-  maior (ela bateu no limite de 15 pontos) devem deixar o perfil mais forte
-  sozinho.
 
 #### Caminho 4: mais dados de treino (2–3 dias)
 
@@ -400,28 +395,42 @@ com o que já medimos:
   dados de treino, nunca uma consulta de estradas (veja "O que não vamos
   fazer"). Dizer no artigo quais coleções a ferramenta viu.
 
-#### Caminho 5: robustez e estabilidade (1–2 dias, antes do congelamento)
+#### Um modelo de velocidade com gradient boosting (meio dia, uma decisão do time)
 
-* **O limiar de decisão:** ajustá-lo com a P(falha) fora do fold dentro do
-  `Initialize`, ou fixá-lo em 0,5, a regra certa para probabilidades honestas.
-  Medir de forma pareada em 5 seeds (o 0,5 fixo ajudou o `speed_hazard` em 4 de
-  5 seeds, mas piorou o `curve_danger`).
+* **Ideia:** a reserva do Caminho 7. Prever a velocidade com o
+  `HistGradientBoostingRegressor` do scikit-learn nas 18 entradas dos splines,
+  no lugar dos splines em numpy.
+* **Evidência** (Caminho 7, 5 seeds × 5 folds, com o limiar calibrado):
+  73,97 % de decisões certas em vez de 73,44 % (+0,53 ponto, melhor em 4 de
+  5 seeds), com 9 alarmes falsos a menos por seed. Mas ele encontra 4 falhas
+  a menos por seed, e responde 2,3 pontos a menos de testes com falha a até
+  ±10 pontos da estrada (pior nas 5 seeds). Com o limiar ajustado como antes
+  do Caminho 5, o ganho era de +0,65 ponto (4 de 5 seeds).
+* **Custo:** o scikit-learn (e o SciPy) na imagem, e um `Initialize` mais longo.
+  O ganho está nas decisões, o custo na distância: na nossa leitura (a decisão
+  primeiro), vale a pena; o time deve decidir sobre a dependência.
+* **Medir:** a mesma rodada pareada 5 × 5 (`path7_physics_speed.py --part
+  hazard --variants splines,hgb`), nos limiares OOB 0,5 e 0,25.
+
+#### Caminho 5: robustez e estabilidade (primeiro passo feito; falta 1 dia)
+
+* **Feito: o limiar de decisão** (detalhes abaixo, em "Primeiro passo do
+  Caminho 5").
 * **Bagging:** fazer a média dos hazards de vários modelos treinados com
   reamostragens do treino. Isso deixa as decisões perto do limiar mais
   estáveis.
-* **Limiar 0,25:** os organizadores podem usá-lo. Checar se o limiar de P(falha)
-  ajustado e o modelo embutido continuam se comportando bem
-  (`ARGS="--oob-threshold 0.25"`). Em 0,25 as falhas ficam mais cedo na
-  estrada, e as quase-saídas se comportam de outro jeito (fato 15). O Caminho 6
-  já foi checado lá: as decisões certas não mudam, e 2,1 pontos a mais de
-  testes com falha são respondidos a até ±10.
+* **Limiar 0,25:** os organizadores podem usá-lo. A nova regra do limiar foi
+  checada lá (+0,32 ponto); o Caminho 6 também (as decisões certas não mudam,
+  2,1 pontos a mais de testes com falha a até ±10). Em 0,25 as falhas ficam
+  mais cedo na estrada, e as quase-saídas se comportam de outro jeito (fato
+  15).
 * **Sem `Initialize`:** manter os pesos embutidos atualizados, e gerá-los de
   novo com `uv run python -m sdc_minimizer.strategies.curve_danger` depois de
-  cada mudança no modelo (feito para o Caminho 6). O `speed_hazard` não tem um
-  modelo de velocidade embutido: sem `Initialize`, ele responde com o modelo
-  embutido do `curve_danger`. A checagem da largada não precisa de
-  `Initialize`; a entrada R precisa. O Caminho 7 também deve ganhar um padrão
-  embutido.
+  cada mudança no modelo (feito para o Caminho 6; o Caminho 5 não mudou o
+  `curve_danger`). O `speed_hazard` não tem um modelo de velocidade embutido:
+  sem `Initialize`, ele responde com o modelo embutido do `curve_danger` e o
+  limiar ajustado dele (0,537). A checagem da largada não precisa de
+  `Initialize`; a entrada R precisa.
 
 #### Caminho 2: modelar os extremos do desvio, não a média (agora um diagnóstico)
 
@@ -451,6 +460,45 @@ com o que já medimos:
   quase sempre na curva errada. Se uma tolerância de poucos pontos fosse
   anunciada, isso passaria a importar.
 * **Medir:** a até ±5 e ±10 nas falhas encontradas, e a distância mediana.
+
+#### Primeiro passo do Caminho 5: o limiar de passa/falha (feito)
+
+* **Resultado** (5 seeds × 5 folds; tabelas em
+  [experiments/README.md](../experiments/README.md#path-5-first-step-the-passfail-threshold)):
+  o `speed_hazard` agora prevê uma falha onde as estradas de treino falham
+  metade das vezes, por uma calibração logística dos resultados delas pela
+  P(falha). +0,53 ponto de decisões certas no limiar OOB 0,5 (72,91 % →
+  73,44 %) e +0,32 no 0,25 (81,36 % → 81,69 %), melhor em 4 de 5 seeds em
+  cada um, com 8 alarmes falsos a menos por seed no 0,5. Testes com falha a
+  até ±10: −0,3 ponto no 0,5, +0,1 no 0,25.
+* **O que mais tentamos:** um 0,5 fixo ganha o mesmo no 0,5, mas perde 0,8
+  ponto no 0,25, onde a P(falha) fica baixa demais. Ajustar com a P(falha)
+  fora do fold não ganha nada, e precisa de mais 5 treinos. No `curve_danger`
+  toda regra nova perde no 0,5, então ele fica com o limiar ajustado.
+* **Ressalvas:** escolhemos a calibração entre quatro regras, depois de uma
+  primeira rodada. No limiar OOB 0,5 ela responde quase como o 0,5 fixo que
+  planejamos antes. O avaliador oficial pontua as próprias estradas de treino,
+  então ali o limiar ajustado ganha por construção: 75,1 % em vez de 75,4 %.
+* **Custo:** um ajuste logístico com dois parâmetros no `Initialize`, cerca de
+  0,3 ms.
+
+#### Caminho 7: um perfil físico de velocidade no modelo de velocidade (feito: não entregue)
+
+* **Resultado** (5 seeds × 5 folds; tabelas em
+  [experiments/README.md](../experiments/README.md#path-7-a-physics-speed-profile-in-the-speed-model)):
+  o perfil deixa o modelo de velocidade em numpy tão preciso quanto o gradient
+  boosting (R² 0,817 → 0,848; gradient boosting 0,846), e o AUC sobe 0,007 nas
+  5 seeds. As decisões certas não sobem: −0,07 ponto, melhor em 3 de 5 seeds,
+  com o limiar ajustado como antes do Caminho 5 (7 falhas a mais encontradas
+  por seed, com 8 alarmes falsos a mais); −0,05 ponto, melhor em 2 de 5
+  seeds, com o limiar calibrado.
+* **Decisão:** não entregue, porque a regra que fixamos antes (decisões certas
+  subindo em pelo menos 4 de 5 seeds) falha. O `physics_profile.py` fica,
+  testado, atrás de `SpeedModel(physics=True)`.
+* **O que aprendemos:** bem ajustado, o perfil sozinho explica 80 % da
+  variância da velocidade (a busca grosseira do diagnóstico: 31 %). O R² da
+  velocidade não prevê o ganho nas decisões: o gradient boosting tem o mesmo R²
+  e faz mais decisões certas (passo 2 acima).
 
 #### Caminho 6: falhas na largada da estrada (feito)
 
@@ -498,9 +546,9 @@ com o que já medimos:
 * **O que funcionou:** a velocidade prevista e a exigência da curva (S), a
   velocidade de entrada contra o raio da curva (E), e o quão rápido a curvatura
   muda (C).
-* **Continuação:** o Caminho 7 é o caminho em numpy para o que o modelo de
-  velocidade com gradient boosting deu. O gradient boosting fica de reserva se o
-  Caminho 7 não chegar lá.
+* **Continuação:** o Caminho 7 tentou o caminho em numpy para o que o modelo
+  de velocidade com gradient boosting deu, e não chegou lá (veja o Caminho 7
+  acima).
 
 ### O que já tentamos (não repetir)
 
@@ -517,6 +565,9 @@ Tudo isto passou por validação cruzada no SensoDat:
 | Caminho 1: cross-fitting das entradas de velocidade das estradas de treino | Desnecessário: entradas in-sample dão o mesmo resultado, com cinco treinos a menos no `Initialize`. |
 | Quase-saídas: P(falha) aprendida com rótulos no limiar OOB 0,25 ou 0,1, sozinha ou somada à pontuação de 0,5 | **Pior:** AUC 0,65 e 0,58 sozinhas; 0,71 somada à pontuação de 0,5, contra 0,75 da pontuação de 0,5 sozinha. |
 | Caminho 6: uma entrada para estradas que voltam a menos de 10 m da largada (pontos 0–10 da estrada contra os pontos 40 em diante) | **Pior** que a checagem da largada sozinha: −0,9 ponto de decisões certas. Ela sobe a P(falha) das 17 estradas assim, e 9 delas passam. A entrada R, mais estreita (estradas que passam logo atrás da largada), é a que foi entregue. |
+| Caminho 7: um perfil físico de velocidade como entrada a mais do modelo de velocidade | Velocidade (R² 0,817 → 0,848) e AUC (+0,007, nas 5 seeds) melhores, mas nenhuma decisão certa a mais: −0,07 ponto, melhor em 3 de 5 seeds. Ajustado só nas estradas de treino, ou sem reajuste, dá o mesmo. Fica no código, desligado por padrão. |
+| Caminho 5: um limiar fixo, P(falha) ≥ 0,5 | +0,60 ponto no limiar OOB 0,5, mas −0,81 no 0,25, onde a P(falha) fica baixa demais. O limiar calibrado, que foi entregue, ganha nos dois. No `curve_danger`: −0,90 no 0,5. |
+| Caminho 5: o limiar ajustado com a P(falha) fora do fold (mais 5 treinos no `Initialize`) | Nenhum ganho: −0,09 ponto no 0,5, −0,25 no 0,25. O limiar dele varia ainda mais que o ajustado no próprio treino. |
 
 **Lição:** a estrutura de hazard por ponto do `curve_danger` é a espinha dorsal
 certa. Entradas por ponto melhores valeram a pena quando vieram do que o carro
@@ -529,9 +580,9 @@ média, e quase-saídas não são simplesmente falhas pequenas.
 | Semana | Foco |
 |---|---|
 | 13 dez | **Feito:** Caminho 1, entregue como `speed_hazard`. Diagnósticos para os próximos passos. |
-| 14–20 dez | **Feito:** `speed_hazard` como padrão da imagem; Caminho 6 (largada). **Próximo:** Caminho 7 (perfil físico de velocidade). |
-| 21–27 dez | Caminho 4: primeiro a checagem das configurações, depois o treino com as coleções extras, se alguma bater. |
-| 28 dez – 3 jan | Caminho 5 (limiar, bagging, 0,25, pesos embutidos). Diagnóstico do Caminho 2 (um dia): seguir ou parar. |
+| 14–20 dez | **Feito:** `speed_hazard` como padrão da imagem; Caminho 6 (largada); Caminho 7 (perfil físico de velocidade, não entregue); primeiro passo do Caminho 5 (o limiar). **Próximo:** a checagem das configurações do Caminho 4; uma decisão sobre o gradient boosting. |
+| 21–27 dez | Caminho 4: o treino com as coleções extras, se alguma bater. O gradient boosting, se o time quiser o scikit-learn na imagem. |
+| 28 dez – 3 jan | O resto do Caminho 5 (bagging, pesos embutidos). Diagnóstico do Caminho 2 (um dia): seguir ou parar. |
 | 4–10 jan | Caminho 3 se der tempo. Congelamento das features, gerar de novo os pesos embutidos, validação cruzada final e rodada oficial. |
 | 11–15 jan | Submissão: nome final, imagem pronta, checagem offline, pull request no repositório da competição. |
 
@@ -552,10 +603,12 @@ make verify-ground-truth                          # nossos rótulos contra os do
 make test && make lint
 uv run python experiments/path1_hazard_inputs.py --part hazard   # Caminho 1, cerca de 5 minutos
 uv run python experiments/path6_road_start.py                    # Caminho 6, cerca de 15 minutos
+uv run --with scikit-learn python experiments/path7_physics_speed.py --part hazard   # Caminho 7, cerca de 20 minutos
+uv run python experiments/path5_threshold.py --part cv           # o limiar do Caminho 5, cerca de 20 minutos
 uv run python experiments/next_steps_probes.py --part records    # depois --part mistakes, road-start, learning-curve, ...
 ```
 
-Os Caminhos 1 e 6 e os diagnósticos dos próximos passos estão em
+Os Caminhos 1, 5, 6 e 7 e os diagnósticos dos próximos passos estão em
 `experiments/`, com todos os comandos e tabelas em
 [experiments/README.md](../experiments/README.md).
 Os diagnósticos mais antigos por trás dos fatos 2–7 e das primeiras linhas de
