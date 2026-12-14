@@ -60,8 +60,9 @@ All settings have defaults; override them with `docker run -e NAME=value`.
   `Initialize` fits a speed model on the recorded trajectories, then a
   logistic model of the probability that the car leaves its lane at each
   point, given that it has not left it before. `Minimize` answers `-1` when
-  the test is more likely to pass than to fail, and otherwise the median of
-  the predicted first exit point. Without `Initialize`, it uses a hazard
+  the test is more likely to pass than to fail (by a calibration of the
+  probabilities on the `Initialize` tests), and otherwise the median of the
+  predicted first exit point. Without `Initialize`, it uses a hazard
   model fitted offline on SensoDat, without the speed inputs.
 * **The road start:** where a road runs back over its own start, the
   evaluator's lane polygon (a one-sided buffer of the centre line) can leave

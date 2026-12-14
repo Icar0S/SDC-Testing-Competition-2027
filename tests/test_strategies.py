@@ -19,7 +19,9 @@ from sdc_minimizer.strategies import (
 from sdc_minimizer.strategies.curve_danger import (
     FEATURE_NAMES,
     _best_threshold,
+    calibrated_threshold,
     find_curves,
+    first_oob_distribution,
     median_index,
     point_features,
 )
@@ -191,6 +193,8 @@ def test_speed_hazard_without_enough_trajectory_samples_is_curve_danger():
 
     assert not speed_hazard.speed.is_fitted
     assert speed_hazard.weights == pytest.approx(curve_danger.weights)
+    # Without speed inputs it keeps curve_danger's tuned threshold.
+    assert speed_hazard.decision_threshold == curve_danger.decision_threshold
     for road in (sharp[0], gentle[0]):
         assert speed_hazard.predict(road) == curve_danger.predict(road)
 
@@ -225,6 +229,15 @@ def test_speed_hazard_learns_from_full_trajectories():
     strategy.fit(training)
 
     assert strategy.speed.is_fitted
+    # The threshold is calibrated on the training roads' P(fail), not tuned.
+    p_fail = np.array(
+        [1 - first_oob_distribution(strategy.hazard(e.road.points))[1] for e in training]
+    )
+    failing = np.array(
+        [first_oob_road_index(e.road.points, e.trajectory.points) != -1 for e in training]
+    )
+    assert strategy.decision_threshold == pytest.approx(calibrated_threshold(p_fail, failing))
+    assert strategy.decision_threshold != pytest.approx(_best_threshold(p_fail, failing))
     assert strategy.point_features(sharp[0].points).shape == (
         len(sharp[0]),
         len(FEATURE_NAMES) + 11,  # C: 3, S: 3, E: 4, R: 1
@@ -243,6 +256,24 @@ def test_best_threshold_makes_the_most_right_pass_fail_decisions():
     assert _best_threshold(p_fail, np.array([True, False, False, False])) == 0.9
     # Nothing fails: always answer -1.
     assert _best_threshold(p_fail, np.zeros(4, dtype=bool)) == float("inf")
+
+
+def test_calibrated_threshold_is_where_the_roads_fail_half_of_the_time():
+    rng = np.random.default_rng(0)
+    p_fail = rng.uniform(0.01, 0.99, 5000)
+    log_odds = np.log(p_fail / (1 - p_fail))
+    # Honest probabilities: the roads fail half of the time at P(fail) = 0.5.
+    honest = rng.uniform(size=p_fail.size) < p_fail
+    assert calibrated_threshold(p_fail, honest) == pytest.approx(0.5, abs=0.02)
+    # Probabilities too low by 0.4 in log-odds: half of the roads fail at sigmoid(-0.4) = 0.40.
+    too_low = rng.uniform(size=p_fail.size) < 1 / (1 + np.exp(-(log_odds + 0.4)))
+    assert calibrated_threshold(p_fail, too_low) == pytest.approx(0.401, abs=0.02)
+    # No failures, or P(fail) ranking the roads backwards: always -1, as _best_threshold.
+    p = np.array([0.9, 0.8, 0.3, 0.1])
+    assert calibrated_threshold(p, np.zeros(4, dtype=bool)) == float("inf")
+    assert calibrated_threshold(p, np.array([False, False, True, True])) == float("inf")
+    # Separable roads: a threshold between the passing and the failing ones.
+    assert 0.3 < calibrated_threshold(p, np.array([True, True, False, False])) < 0.8
 
 
 def test_median_index_minimizes_the_expected_distance():

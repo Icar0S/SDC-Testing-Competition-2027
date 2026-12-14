@@ -22,15 +22,22 @@ inputs at every road point:
   behind the start, where cars sometimes roll back off the start (see
   :mod:`sdc_minimizer.road_start`).
 
-The hazard model, the pass/fail threshold, the median answer and the check for
-a car that starts outside the lane are curve_danger's. Without ``Initialize``,
-or with too few trajectory samples to fit the speed model, the strategy is
-curve_danger itself.
+The hazard model, the median answer and the check for a car that starts
+outside the lane are curve_danger's. The pass/fail threshold is not.
+curve_danger tunes it for the most right decisions on the training roads; that
+counts only the few roads near the threshold, so it moves from one training set
+to the next. This strategy predicts a failure when the road is more likely to
+fail than to pass, by a calibration of P(fail) on all the training roads
+(:func:`~sdc_minimizer.strategies.curve_danger.calibrated_threshold`). On
+SensoDat that is about 0.50 at OOB threshold 0.5, where the probabilities are
+honest, and about 0.40 at 0.25, where they are too low. Without
+``Initialize``, or with too few trajectory samples to fit the speed model, the
+strategy is curve_danger itself, threshold included.
 
-On SensoDat (5-fold cross-validation, 5 seeds) this strategy makes 72.9 % right
-pass/fail decisions, 1.4 more per 100 tests than curve_danger. It finds 47 % of
-the failures instead of 35 %, and its median distance to the true point is 7
-road points instead of 10. See ``experiments/README.md`` (Paths 1 and 6).
+On SensoDat (5-fold cross-validation, 5 seeds) this strategy makes 73.4 % right
+pass/fail decisions, 1.9 more per 100 tests than curve_danger. It finds 45 % of
+the failures instead of 35 %, and its median distance to the true point is 6.6
+road points instead of 9.8. See ``experiments/README.md`` (Paths 1, 5 and 6).
 """
 
 from __future__ import annotations
@@ -55,6 +62,7 @@ from sdc_minimizer.strategies.curve_danger import (
     CURVATURE_WINDOW,
     Curve,
     CurveDanger,
+    calibrated_threshold,
     curve_zones,
     find_curves,
     point_features,
@@ -152,6 +160,12 @@ class SpeedHazard(CurveDanger):
     def start_inputs(self, points: Points) -> NDArray[np.float64]:
         """Group R, the road start: one column, see :func:`behind_start_input`."""
         return behind_start_input(points)
+
+    def choose_threshold(self, p_fail: NDArray[np.float64], failing: NDArray[np.bool_]) -> float:
+        """Return the calibrated threshold, or curve_danger's tuned one without the speed model."""
+        if self.speed.is_fitted:
+            return calibrated_threshold(p_fail, failing)
+        return super().choose_threshold(p_fail, failing)
 
     def fit(self, executions: Sequence[TestExecution]) -> None:
         """Fit the speed model on the trajectories, then the hazard model on all inputs."""
