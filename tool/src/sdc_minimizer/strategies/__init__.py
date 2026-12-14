@@ -13,12 +13,14 @@ from sdc_minimizer.strategies.curve_danger import CurveDanger
 from sdc_minimizer.strategies.max_curvature import MaxCurvature
 from sdc_minimizer.strategies.never_fails import NeverFails
 from sdc_minimizer.strategies.random_point import RandomPoint
+from sdc_minimizer.strategies.speed_hazard import SpeedHazard
 
 _REGISTERED: tuple[type[Strategy], ...] = (
     NeverFails,
     RandomPoint,
     MaxCurvature,
     CurveDanger,
+    SpeedHazard,
 )
 
 #: Registry of all strategies, keyed by their ``name``.

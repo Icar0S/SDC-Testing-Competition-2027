@@ -41,10 +41,11 @@ How it works:
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
 import numpy as np
+from numpy.lib.stride_tricks import sliding_window_view
 from numpy.typing import NDArray
 
 from sdc_minimizer.config import Settings
@@ -199,30 +200,47 @@ def find_curves(points: Points) -> tuple[NDArray[np.float64], list[Curve]]:
     return curvature, curves
 
 
-def point_features(points: Points) -> NDArray[np.float64]:
-    """Return an ``(n, len(FEATURE_NAMES))`` matrix describing every road point."""
+def curve_zones(curves: Sequence[Curve], n: int) -> Iterator[tuple[Curve, NDArray[np.int64]]]:
+    """Yield every curve with its zone: the curve's points plus its exit zone.
+
+    The exit zone is the ``EXIT_ZONE_POINTS`` points after the curve's end, cut
+    where the next curve starts. ``n`` is the number of road points.
+    """
+    for index, curve in enumerate(curves):
+        last = min(n - 1, curve.end + EXIT_ZONE_POINTS)
+        if index + 1 < len(curves):
+            last = min(last, curves[index + 1].start - 1)
+        yield curve, np.arange(curve.start, last + 1)
+
+
+def point_features(
+    points: Points, found: tuple[NDArray[np.float64], list[Curve]] | None = None
+) -> NDArray[np.float64]:
+    """Return an ``(n, len(FEATURE_NAMES))`` matrix describing every road point.
+
+    Args:
+        points: The road points.
+        found: ``find_curves(points)``, if the caller has already computed it.
+    """
     n = len(points)
     features = np.zeros((n, len(FEATURE_NAMES)))
     if n < 2 * CURVATURE_WINDOW + 1:
         return features
-    curvature, curves = find_curves(points)
+    curvature, curves = find_curves(points) if found is None else found
     sharp = 10.0 * np.abs(curvature)
     s = cumulative_length(points)
     turn = np.abs(heading_change(points))
     col = {name: k for k, name in enumerate(FEATURE_NAMES)}
 
-    ahead = np.array([sharp[i : i + 11].max() for i in range(n)])
+    # The sharpest of the point and the next 10 (fewer at the end of the road).
+    ahead = sliding_window_view(np.concatenate([sharp, np.full(10, -np.inf)]), 11).max(axis=1)
     features[:, col["sharpness"]] = sharp
     features[:, col["sharpness_ahead"]] = ahead
     features[:, col["position"]] = s / 100.0
 
     previous_end_s = 0.0
     previous: Curve | None = None
-    for index, curve in enumerate(curves):
-        last = min(n - 1, curve.end + EXIT_ZONE_POINTS)
-        if index + 1 < len(curves):  # the exit zone stops where the next curve starts
-            last = min(last, curves[index + 1].start - 1)
-        zone = np.arange(curve.start, last + 1)
+    for index, (curve, zone) in enumerate(curve_zones(curves, n)):
         straight_m = s[curve.start] - previous_end_s
         close = previous is not None and straight_m < CONSECUTIVE_GAP_M
         features[zone, col["in_curve"]] = 1.0
@@ -230,9 +248,7 @@ def point_features(points: Points) -> NDArray[np.float64]:
         features[zone, col["right_turn"]] = 1.0 if curve.direction < 0 else 0.0
         features[zone, col["entry_depth"]] = (zone - curve.start) / 10.0
         features[zone, col["exit_distance"]] = (curve.end - zone) / 10.0
-        features[zone, col["turn_so_far"]] = (
-            np.degrees(np.cumsum(turn[curve.start : last + 1])) / 90.0
-        )
+        features[zone, col["turn_so_far"]] = np.degrees(np.cumsum(turn[zone])) / 90.0
         features[zone, col["curve_turn"]] = curve.turn_deg / 90.0
         features[zone, col["straight_before"]] = straight_m / 50.0
         features[zone, col["consecutive"]] = 1.0 if close else 0.0
@@ -308,6 +324,10 @@ class CurveDanger(Strategy):
 
     def __init__(self, settings: Settings | None = None) -> None:
         super().__init__(settings)
+        self.use_builtin_model()
+
+    def use_builtin_model(self) -> None:
+        """Use the hazard model fitted offline on SensoDat (``_FALLBACK_WEIGHTS``)."""
         self.weights = np.array(_FALLBACK_WEIGHTS)
         self.mean = np.array(_FALLBACK_MEAN)
         self.std = np.array(_FALLBACK_STD)
@@ -316,34 +336,50 @@ class CurveDanger(Strategy):
     @property
     def is_trained(self) -> bool:
         """Whether a hazard model is available (fitted or the built-in fallback)."""
-        return len(self.weights) == len(FEATURE_NAMES) + 1
+        return len(self.mean) > 0 and len(self.weights) == len(self.mean) + 1
+
+    def point_features(self, points: Points) -> NDArray[np.float64]:
+        """Return the hazard model's inputs at every road point.
+
+        Subclasses override this to give the hazard model more inputs; ``fit``
+        and ``predict`` use whatever it returns.
+        """
+        return point_features(points)
 
     def hazard(self, points: Points) -> NDArray[np.float64]:
         """Return the per-point hazard ``h[i]`` for a road."""
-        features = point_features(points)
-        x = (features - self.mean) / self.std
+        x = (self.point_features(points) - self.mean) / self.std
         return _sigmoid(self.weights[0] + x @ self.weights[1:])
 
     def fit(self, executions: Sequence[TestExecution]) -> None:
         """Fit the hazard model and the decision threshold on executed tests."""
         usable = [e for e in executions if len(e.road) >= 2 * CURVATURE_WINDOW + 1]
         if not usable:
-            logger.warning("curve_danger: no usable training data; keeping defaults")
+            logger.warning("%s: no usable training data; keeping defaults", self.name)
             return
         threshold = self.settings.oob_threshold
         labels = [
             first_oob_road_index(e.road.points, e.trajectory.points, threshold) for e in usable
         ]
+        self.fit_hazard(usable, labels)
+
+    def fit_hazard(self, executions: Sequence[TestExecution], labels: Sequence[int]) -> None:
+        """Fit the hazard model and the decision threshold, given each test's true answer.
+
+        Args:
+            executions: Executed tests whose roads are long enough for ``point_features``.
+            labels: The official answer of each test: first-OOB road index or ``-1``.
+        """
         if all(label == NO_OOB for label in labels):
             self.decision_threshold = float("inf")
-            logger.info("curve_danger: no failing tests in training data; always predicting -1")
+            logger.info("%s: no failing tests in training data; always predicting -1", self.name)
             return
 
         # Discrete-time hazard rows: every point the car reached in lane is a 0,
         # the first OOB point is a 1, and points after it are unknown (the
         # simulation stopped), so they are left out.
         rows, targets = [], []
-        all_features = [point_features(e.road.points) for e in usable]
+        all_features = [self.point_features(e.road.points) for e in executions]
         for features, label in zip(all_features, labels, strict=True):
             last = len(features) - 1 if label == NO_OOB else label
             rows.append(features[: last + 1])
@@ -370,9 +406,12 @@ class CurveDanger(Strategy):
         )
         self.decision_threshold = _best_threshold(p_fail, np.array(labels) != NO_OOB)
         logger.info(
-            "curve_danger: fitted on %d tests (%d failing); predict an OOB when P(fail) >= %.3f",
-            len(usable),
+            "%s: fitted on %d tests (%d failing, %d inputs per point); "
+            "predict an OOB when P(fail) >= %.3f",
+            self.name,
+            len(executions),
             sum(label != NO_OOB for label in labels),
+            len(self.mean),
             self.decision_threshold,
         )
 

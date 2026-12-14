@@ -3,7 +3,13 @@ import pytest
 
 from sdc_minimizer.config import Settings
 from sdc_minimizer.domain import Road, TestExecution, Trajectory
-from sdc_minimizer.samples import example_executions, straight_road, turning_road
+from sdc_minimizer.geometry import first_oob_road_index
+from sdc_minimizer.samples import (
+    driven_trajectory,
+    example_executions,
+    straight_road,
+    turning_road,
+)
 from sdc_minimizer.strategies import (
     STRATEGIES,
     UnknownStrategyError,
@@ -11,12 +17,14 @@ from sdc_minimizer.strategies import (
     create_strategy,
 )
 from sdc_minimizer.strategies.curve_danger import (
+    FEATURE_NAMES,
     _best_threshold,
     find_curves,
     median_index,
     point_features,
 )
 from sdc_minimizer.strategies.max_curvature import MaxCurvature, _best_f1_threshold
+from sdc_minimizer.strategies.speed_hazard import hazard_inputs
 
 ROADS = [
     straight_road(),
@@ -38,6 +46,7 @@ def test_registry_keys_match_class_names_and_have_descriptions():
         "random_point",
         "max_curvature",
         "curve_danger",
+        "speed_hazard",
     }
     for name, cls in STRATEGIES.items():
         assert cls.name == name
@@ -142,19 +151,88 @@ def test_curve_danger_untrained_uses_its_builtin_model():
     )
 
 
-def test_curve_danger_learns_that_sharp_curves_fail_near_their_exit():
+def _sharp_exits_and_gentle_passes():
+    """Training set: the car leaves sharp curves at their exit and passes gentle ones.
+
+    The trajectories have one sample each: too few to fit a speed model.
+    """
     sharp = [turning_road(n_straight=n, radius=8.0, test_id=f"sharp{n}") for n in range(20, 44, 2)]
     gentle = [turning_road(n_straight=n, radius=50.0, test_id=f"gentle{n}") for n in (20, 30, 40)]
     exits = [find_curves(road.points)[1][0].end for road in sharp]
     training = [_execution_leaving_at(r, e) for r, e in zip(sharp, exits, strict=True)]
     training += [_execution_passing(road) for road in gentle]
+    return sharp, gentle, exits, training
 
+
+def test_curve_danger_learns_that_sharp_curves_fail_near_their_exit():
+    sharp, gentle, exits, training = _sharp_exits_and_gentle_passes()
     strategy = create_strategy("curve_danger")
     strategy.fit(training)
 
     assert strategy.predict(gentle[0]) == -1
     # The median of the exit distribution: at the exit or one point before it.
     assert exits[0] - 1 <= strategy.predict(sharp[0]) <= exits[0]
+
+
+def test_speed_hazard_untrained_is_curve_danger():
+    speed_hazard, curve_danger = create_strategy("speed_hazard"), create_strategy("curve_danger")
+    assert not speed_hazard.speed.is_fitted
+    for road in ROADS:
+        assert speed_hazard.predict(road) == curve_danger.predict(road)
+    points = turning_road(radius=10.0).points
+    assert speed_hazard.hazard(points) == pytest.approx(curve_danger.hazard(points))
+
+
+def test_speed_hazard_without_enough_trajectory_samples_is_curve_danger():
+    sharp, gentle, _, training = _sharp_exits_and_gentle_passes()
+    speed_hazard, curve_danger = create_strategy("speed_hazard"), create_strategy("curve_danger")
+    speed_hazard.fit(training)
+    curve_danger.fit(training)
+
+    assert not speed_hazard.speed.is_fitted
+    assert speed_hazard.weights == pytest.approx(curve_danger.weights)
+    for road in (sharp[0], gentle[0]):
+        assert speed_hazard.predict(road) == curve_danger.predict(road)
+
+
+def test_speed_hazard_inputs_are_zero_on_a_straight_except_the_speed():
+    road = straight_road()
+    kappa, curves = find_curves(road.points)
+    inputs = hazard_inputs(kappa, curves, np.full(len(road), 1.2))
+    assert inputs.shape == (len(road), 10)  # C: 3, S: 3, E: 4
+    assert inputs[:, 3].tolist() == [1.2] * len(road)  # the predicted speed
+    assert not np.delete(inputs, [3, 5], axis=1).any()  # 5: the fastest speed before
+    assert hazard_inputs(kappa, curves, np.ones(len(road)), ("S",)).shape == (len(road), 3)
+
+
+def test_speed_hazard_learns_from_full_trajectories():
+    # The car slows down in curves and leaves sharp ones on the outside, 4
+    # points after their start; it passes gentle curves.
+    sharp = [
+        turning_road(n_straight=n, radius=8.0, angle_deg=180.0, test_id=f"sharp{n}")
+        for n in range(20, 44, 2)
+    ]
+    gentle = [turning_road(n_straight=n, radius=60.0, test_id=f"gentle{n}") for n in (20, 30, 40)]
+    training = [
+        TestExecution(
+            r, driven_trajectory(r, leave_at=find_curves(r.points)[1][0].start + 4), has_failed=True
+        )
+        for r in sharp
+    ]
+    training += [TestExecution(r, driven_trajectory(r), has_failed=False) for r in gentle]
+
+    strategy = create_strategy("speed_hazard")
+    strategy.fit(training)
+
+    assert strategy.speed.is_fitted
+    assert strategy.point_features(sharp[0].points).shape == (
+        len(sharp[0]),
+        len(FEATURE_NAMES) + 10,
+    )
+    assert strategy.predict(gentle[0]) == -1
+    truth = first_oob_road_index(sharp[0].points, training[0].trajectory.points)
+    assert truth != -1
+    assert abs(strategy.predict(sharp[0]) - truth) <= 2
 
 
 def test_best_threshold_makes_the_most_right_pass_fail_decisions():

@@ -95,6 +95,7 @@ _REGISTERED: tuple[type[Strategy], ...] = (
     RandomPoint,
     MaxCurvature,
     CurveDanger,
+    SpeedHazard,
     TypicalPosition,
 )
 ```

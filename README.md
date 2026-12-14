@@ -159,9 +159,15 @@ threshold 0.5), measured with `make eval-local`:
 | `never_fails` | 65.5 % | n/a | 0 | 65.5 % | 0.000 s | 0.001 ms |
 | `random_point` | 34.5 % | 61 points | 866 (299) | 0.2 % | 0.000 s | 0.001 ms |
 | `max_curvature` | 43.1 % | 21 points | 718 (262) | 13.3 % | about 3 s | 0.03 ms |
-| `curve_danger` | **70.6 %** | **11 points** | 150 (97) | 59.6 % | about 3 s | 0.33 ms |
+| `curve_danger` | 70.6 % | 11 points | 150 (97) | 59.6 % | 3 to 4 s | 0.3 ms |
+| `speed_hazard` | **73.1 %** | **7 points** | 188 (127) | 58.7 % | about 6 s | 1.2 ms |
 
-Four lessons for the next strategy:
+These are seed 42. Seed 42 is a good one for `speed_hazard`: over 5 seeds it
+makes 1.4 more right decisions per 100 tests than `curve_danger`, not 2.5. Its
+median distance is 7 points in every seed (see
+[experiments/README.md](experiments/README.md)).
+
+Five lessons for the next strategy:
 1. **Two thirds of the tests pass**, so answering `-1` everywhere already makes
    65.5 % right decisions. Predict a failure only where it is the likelier
    outcome.
@@ -176,6 +182,11 @@ Four lessons for the next strategy:
 4. **The official flow trains and tests on the same data.** Run with
    `ARGS="--split none"` to reproduce it, identical per test to the official
    evaluator's output.
+5. **Learn from the trajectories, not only from the labels.** `Initialize`
+   streams about 75 thousand car positions but only 299 failures. The
+   positions teach a model of the car's speed (`speed_model.py`). That model
+   explains 82 % of the speed variance on unseen roads. `speed_hazard` adds the
+   predicted speed into each curve to `curve_danger`'s inputs.
 
 ## Project structure
 
@@ -188,9 +199,10 @@ Four lessons for the next strategy:
 | `tool/src/sdc_minimizer/generated/` | gRPC stubs made by `make proto`; do not edit |
 | `proto/` | The official `interface_2027.proto`, vendored unchanged |
 | `evaluation/` | Local harness: dataset loading, ground truth, metrics, runners (not shipped) |
+| `experiments/` | Repeatable experiments behind the roadmap's decisions, with their results (not shipped) |
 | `scripts/` | SensoDat setup, official evaluator, offline check, proto sync, plotting |
 | `tests/` | Unit and integration tests (`make test`) |
-| `docs/` | [Architecture](docs/architecture.md), [competition rules](docs/competition-rules.md), [adding a strategy](docs/adding-a-strategy.md) |
+| `docs/` | [Status and roadmap](docs/status-and-roadmap.md), [architecture](docs/architecture.md), [competition rules](docs/competition-rules.md), [adding a strategy](docs/adding-a-strategy.md) |
 | `.github/workflows/ci.yml` | CI: lint, tests, stub and lock freshness, Docker image offline check |
 
 Generated and downloaded files (`data/`, `results/`, `.cache/`) are git-ignored.
