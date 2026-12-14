@@ -1,0 +1,171 @@
+"""Speed-hazard strategy: curve_danger, plus how fast the car arrives at each curve.
+
+curve_danger describes every road point by the shape of its curve. Its weak
+spot is speed: the same curve is harmless when the car is slow and a lane exit
+when it is fast, and "metres of straight before the curve" is only a rough
+stand-in for speed. This strategy fits a
+:class:`~sdc_minimizer.speed_model.SpeedModel` on the trajectories streamed by
+``Initialize``, then gives curve_danger's hazard model three more groups of
+inputs at every road point:
+
+* **C, curvature dynamics** (no speed model needed): how fast the curvature
+  changes at the point, the fastest change within 10 points, and how strongly
+  the road switches direction here.
+* **S, speed**: the predicted speed, the cornering demand
+  ``speed**2 x curvature`` (proportional to the sideways acceleration), and
+  the fastest predicted speed over the previous 25 points.
+* **E, curve entry** (in a curve and its exit zone; 0 elsewhere): the
+  predicted speed at the curve's start and 10 points before it, the entry
+  demand ``speed**2 / radius``, and the speed the car has to lose between the
+  approach and the apex.
+
+The hazard model, the pass/fail threshold and the median answer are
+curve_danger's. Without ``Initialize``, or with too few trajectory samples to
+fit the speed model, the strategy is curve_danger itself.
+
+On SensoDat (5-fold cross-validation, 5 seeds) these inputs make 1.4 more right
+pass/fail decisions per 100 tests than curve_danger, find 42 % of the failures
+instead of 33 %, and bring the median distance to the true point from 11 to 7
+road points. See ``experiments/README.md``.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Sequence
+
+import numpy as np
+from numpy.typing import NDArray
+
+from sdc_minimizer.config import Settings
+from sdc_minimizer.domain import Points, TestExecution
+from sdc_minimizer.geometry import (
+    NO_OOB,
+    cumulative_length,
+    first_oob_position,
+    nearest_road_point_index,
+)
+from sdc_minimizer.speed_model import (
+    SpeedModel,
+    road_context,
+    shifted,
+    speed_samples,
+    window_stats,
+)
+from sdc_minimizer.strategies.curve_danger import (
+    CURVATURE_WINDOW,
+    Curve,
+    CurveDanger,
+    curve_zones,
+    find_curves,
+    point_features,
+)
+
+logger = logging.getLogger(__name__)
+
+#: The input groups this strategy adds to curve_danger's (see the module docstring).
+INPUT_GROUPS: tuple[str, ...] = ("C", "S", "E")
+
+
+def hazard_inputs(
+    kappa: NDArray[np.float64],
+    curves: Sequence[Curve],
+    speed: NDArray[np.float64],
+    groups: Sequence[str] = INPUT_GROUPS,
+) -> NDArray[np.float64]:
+    """Return the extra hazard-model inputs of every road point, one row per point.
+
+    Args:
+        kappa: Signed curvature (1/m, positive = left), from :func:`find_curves`.
+        curves: The road's curves, from :func:`find_curves`.
+        speed: Predicted speed at every point (metres per trajectory sample).
+        groups: Which of ``"C"``, ``"S"``, ``"E"`` to return. The columns always
+            come in that order.
+    """
+    n = len(kappa)
+    blocks: dict[str, NDArray[np.float64]] = {}
+    if "C" in groups:
+        rate = np.abs(np.gradient(kappa)) * 100
+        before, _, _ = window_stats(kappa, -10, -1)
+        after, _, _ = window_stats(kappa, 0, 10)
+        blocks["C"] = np.column_stack(
+            [
+                rate,
+                np.nanmax(shifted(rate, -10, 10), axis=0),
+                np.maximum(0.0, -before * after) * 1e3,  # > 0 where the road switches direction
+            ]
+        )
+    if "S" in groups:
+        blocks["S"] = np.column_stack(
+            [
+                speed,
+                speed**2 * np.abs(kappa) * 10,
+                np.nanmax(shifted(speed, -25, 0), axis=0),
+            ]
+        )
+    if "E" in groups:
+        entry = np.zeros((n, 4))
+        for curve, zone in curve_zones(curves, n):
+            v_start = speed[curve.start]
+            v_before = speed[max(0, curve.start - 10)]
+            entry[zone] = (
+                v_start,
+                v_before,
+                v_start**2 / curve.min_radius_m,
+                v_before - speed[curve.apex],
+            )
+        blocks["E"] = entry
+    return np.hstack([blocks[g] for g in ("C", "S", "E") if g in groups])
+
+
+class SpeedHazard(CurveDanger):
+    """curve_danger's hazard model, with inputs from a learned speed profile of the car."""
+
+    name = "speed_hazard"
+    description = (
+        "curve_danger plus curvature dynamics and the car's speed into each curve, "
+        "learned from the Initialize trajectories."
+    )
+
+    def __init__(self, settings: Settings | None = None) -> None:
+        super().__init__(settings)
+        self.speed = SpeedModel()
+
+    def point_features(self, points: Points) -> NDArray[np.float64]:
+        """curve_danger's inputs, plus groups C, S and E once the speed model is fitted."""
+        if not self.speed.is_fitted or len(points) < 2 * CURVATURE_WINDOW + 1:
+            return point_features(points)
+        found = find_curves(points)
+        kappa, curves = found
+        speed = self.speed.predict(road_context(kappa, cumulative_length(points)))
+        return np.hstack([point_features(points, found), hazard_inputs(kappa, curves, speed)])
+
+    def fit(self, executions: Sequence[TestExecution]) -> None:
+        """Fit the speed model on the trajectories, then the hazard model on all inputs."""
+        # Start from curve_danger's built-in state, so inputs and weights always match.
+        self.speed = SpeedModel()
+        self.use_builtin_model()
+        usable = [e for e in executions if len(e.road) >= 2 * CURVATURE_WINDOW + 1]
+        if not usable:
+            logger.warning("%s: no usable training data; keeping defaults", self.name)
+            return
+        threshold = self.settings.oob_threshold
+        firsts = [first_oob_position(e.road.points, e.trajectory.points, threshold) for e in usable]
+        labels = [
+            NO_OOB if k is None else nearest_road_point_index(e.road.points, e.trajectory.points[k])
+            for e, k in zip(usable, firsts, strict=True)
+        ]
+        if any(label != NO_OOB for label in labels):
+            contexts = [
+                road_context(find_curves(e.road.points)[0], cumulative_length(e.road.points))
+                for e in usable
+            ]
+            samples = [
+                speed_samples(e.road.points, e.trajectory.points, k)
+                for e, k in zip(usable, firsts, strict=True)
+            ]
+            if not self.speed.fit(contexts, samples):
+                logger.warning(
+                    "%s: too few trajectory samples; using curve_danger's inputs", self.name
+                )
+        self.fit_hazard(usable, labels)

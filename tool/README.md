@@ -40,7 +40,7 @@ All settings have defaults; override them with `docker run -e NAME=value`.
 
 | Variable            | Default         | Meaning                                                |
 |---------------------|-----------------|--------------------------------------------------------|
-| `SDC_STRATEGY`      | `max_curvature` | Prediction strategy (`never_fails`, `random_point`, `max_curvature`) |
+| `SDC_STRATEGY`      | `max_curvature` | Prediction strategy (`never_fails`, `random_point`, `max_curvature`, `curve_danger`, `speed_hazard`) |
 | `SDC_PORT`          | `50051`         | gRPC port                                              |
 | `SDC_OOB_THRESHOLD` | `0.5`           | OOB threshold used to label `Initialize` data          |
 | `SDC_SEED`          | unset           | Seed for random strategies                             |
