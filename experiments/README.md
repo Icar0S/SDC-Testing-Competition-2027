@@ -177,3 +177,144 @@ uv run python experiments/path1_hazard_inputs.py --part hazard --oob-threshold 0
 
 A full run of `--part hazard` takes about 5 minutes (spline) to 15 minutes
 (gradient boosting, cross-fitted) on a laptop.
+
+## Probes for the next steps (2026-12-14)
+
+Script: [`next_steps_probes.py`](next_steps_probes.py). Outcome: the ranked
+next steps in [docs/status-and-roadmap.md](../docs/status-and-roadmap.md),
+section 4.
+
+**The question.** After Path 1, where is `speed_hazard` still wrong, and which
+next step can fix the most of it? Same data and folds as Path 1: 5 seeds (42 to
+46) × 5 folds, OOB threshold 0.5, `speed_hazard` and `curve_danger` exactly as
+they ship.
+
+### What kind of mistakes are left (`--part mistakes`)
+
+| Per 866 tests, mean of 5 seeds | `curve_danger` | `speed_hazard` |
+|---|---|---|
+| Right decisions / AUC | 70.67 % / 0.725 | 72.06 % / 0.753 |
+| Missed failures / false alarms / found failures | 201 / 53 / 98 | 174 / 68 / 125 |
+| Wrong decisions within 0.1 of the threshold | 64 | 74 |
+| Missed failures with P(fail) below 0.25 | 58 | 60 |
+| Tuned threshold, range over the folds | 0.50 to 0.59 | 0.46 to 0.57 |
+| Right decisions with a fixed threshold of 0.5 | 70.30 % | 72.61 % |
+| Right decisions with the best threshold chosen on the test roads | 71.62 % | 73.00 % |
+| Found failures within ±2 / ±5 / ±10 points; more than 20 off | 12 / 26 / 47 %; 32 % | 14 / 37 / 67 %; 17 % |
+| If every failing road were answered: median distance, within ±10 | 13, 38 % | 10, 54 % |
+
+A fixed 0.5 instead of the tuned threshold changes `speed_hazard`'s right
+decisions by +0.12, −0.46, +0.46, +1.62 and +1.04 points in the 5 seeds, and
+`curve_danger`'s by −0.37 on average. So it is not a rule yet (Path 5).
+
+`speed_hazard`'s P(fail) is close to calibrated (pooled over the 5 seeds):
+
+| P(fail) bin | 0–0.1 | 0.1–0.2 | 0.2–0.3 | 0.3–0.4 | 0.4–0.5 | 0.5–0.6 | 0.6–0.7 | 0.7–1 |
+|---|---|---|---|---|---|---|---|---|
+| Mean P(fail) | 0.07 | 0.15 | 0.25 | 0.35 | 0.45 | 0.55 | 0.65 | 0.82 |
+| Share failing | 0.08 | 0.14 | 0.29 | 0.40 | 0.40 | 0.55 | 0.72 | 0.72 |
+| Tests per seed | 79 | 200 | 172 | 126 | 94 | 74 | 42 | 79 |
+
+Operating points of `speed_hazard` (a fixed P(fail) threshold for all folds):
+
+| Predict a failure when P(fail) ≥ | Right decisions | Failures found | Median distance | Failing tests within ±10 |
+|---|---|---|---|---|
+| 0.3 | 67.34 % | 72.1 % | 8.6 | 42.2 % |
+| 0.4 | 70.39 % | 55.5 % | 8.2 | 34.2 % |
+| 0.5 | 72.61 % | 42.9 % | 7.0 | 28.6 % |
+| the tuned threshold (as shipped) | 72.06 % | 41.8 % | 7.0 | 28.2 % |
+
+### Failures at the road start (`--part road-start`, `--part twins`)
+
+10 of the 299 failures are labelled at road points 0–2. All 10 roads come back
+near their start: the smallest distance between road points 0–10 and road
+points 40 and later is below 10 m.
+
+| The road comes back near its start, within | Roads | Fail at points 0–2 | Fail later | Pass |
+|---|---|---|---|---|
+| 5 m | 7 | 3 | 2 | 2 |
+| 8 m | 18 | 9 | 2 | 7 |
+| 10 m | 22 | 10 | 3 | 9 |
+| 12 m | 28 | 10 | 4 | 14 |
+| 15 m | 42 | 10 | 9 | 23 |
+
+* On 5 roads, a car 2.5 m into the road on the lane centre is already outside
+  the evaluator's lane polygon. The first recorded position is OOB on exactly
+  these 5 roads, and the rule "answer the road point nearest to that start
+  position" gives 1, 2, 1, 2 and 193 for labels 1, 2, 2, 2 and 196.
+* On the other 6 start failures, the car moves backwards past road point 0
+  within 2–4 s.
+* `--part twins`: no two roads are alike (the closest other road differs in
+  curvature by at least 0.0197 1/m somewhere; median 0.0367). Only 5 roads equal
+  a failing road up to 30 points after its failure. All 5 are twins of start
+  failures that do not come back near their start, and all 5 pass.
+
+The rules applied to `speed_hazard`'s cross-validated answers (mean of 5 seeds;
+the 10 m was chosen by looking at all 866 roads):
+
+| Answers | Right decisions | Median distance | Mean distance | Failing tests within ±5 | Within ±10 | Exact match | Failures found |
+|---|---|---|---|---|---|---|---|
+| `speed_hazard` | 72.06 % | 7.0 | 17.5 | 15.5 % | 28.2 % | 57.9 % | 125 |
+| + start position outside the lane polygon | 72.54 % | 7.0 | 16.6 | 17.2 % | 29.8 % | 58.2 % | 129 |
+| + answer 0 on every road that comes back within 10 m | 72.42 % | 6.6 | 15.7 | 19.2 % | 32.5 % | 57.9 % | 137 |
+
+### Learning curve (`--part learning-curve`)
+
+`speed_hazard` trained on a random part of each training fold (the same test
+folds), paired with the full fold:
+
+| Training roads per fold | Right decisions | AUC | Median distance |
+|---|---|---|---|
+| about 173 (25 %) | 69.05 % (−3.00) | 0.722 (−0.031 ± 0.014) | 8.6 |
+| about 346 (50 %) | 70.44 % (−1.62) | 0.739 (−0.015 ± 0.005) | 7.6 |
+| about 520 (75 %) | 71.92 % (−0.14) | 0.748 (−0.006 ± 0.003) | 7.2 |
+| 693 (100 %) | 72.06 % | 0.753 | 7.0 |
+
+The AUC grows by about 0.015 per doubling and has not levelled off: more data
+of the same kind should still help (Path 4).
+
+### Near misses (`--part near-miss`)
+
+`speed_hazard` fitted with the labels at a lower OOB threshold, scored against
+the 0.5 labels:
+
+| P(fail) learned from the labels at | AUC against the 0.5 labels |
+|---|---|
+| 0.1 (797 roads failing) | 0.576 |
+| 0.25 (663 roads failing) | 0.649 |
+| 0.5 (299 roads failing) | **0.753** |
+| 0.25 and 0.5, logits added | 0.707 |
+| 0.1, 0.25 and 0.5, logits added | 0.644 |
+
+Near misses happen in other places than the real failures, so they are no
+shortcut to more failure labels (Path 2).
+
+### Physics speed profile (`--part physics-speed`)
+
+A speed limit from the curvature, `min(v_max, sqrt(a_lat / |curvature|))` on a
+smoothed curvature, then a forward pass that accelerates from a standing start
+and a backward pass that brakes before curves. Its 6 parameters are fitted by a
+coordinate search on the training roads. Speed R² on unseen roads (5 folds split
+by road, seed 42, 75,062 samples):
+
+| Speed model | R² |
+|---|---|
+| physics profile alone | 0.314 |
+| additive linear splines (as shipped) | 0.816 |
+| splines + the physics profile as one more input | **0.842** |
+| gradient boosting (Result 1 above, other folds) | 0.847 |
+
+The search is crude: the smoothing window stopped at its 15-point limit. A
+better fit should make the profile stronger on its own (Path 7).
+
+### Reproduce
+
+```bash
+uv run python experiments/next_steps_probes.py --part records         # about 3 minutes; the next three need it
+uv run python experiments/next_steps_probes.py --part mistakes
+uv run python experiments/next_steps_probes.py --part road-start
+uv run python experiments/next_steps_probes.py --part learning-curve  # about 4 minutes
+uv run python experiments/next_steps_probes.py --part twins
+uv run python experiments/next_steps_probes.py --part near-miss       # about 8 minutes
+uv run python experiments/next_steps_probes.py --part physics-speed   # about 2 minutes
+```
