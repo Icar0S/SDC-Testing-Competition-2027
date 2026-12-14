@@ -7,7 +7,7 @@ CLI flag > environment variable > default below.
 ======================  =====================  ==========================
 Environment variable    CLI flag (``serve``)   Default
 ======================  =====================  ==========================
-``SDC_STRATEGY``        ``--strategy``         ``max_curvature``
+``SDC_STRATEGY``        ``--strategy``         ``speed_hazard``
 ``SDC_PORT``            ``--port``             ``50051``
 ``SDC_HOST``            ``--host``             ``[::]`` (all interfaces)
 ``SDC_OOB_THRESHOLD``   ``--oob-threshold``    ``0.5``
@@ -32,8 +32,9 @@ TOOL_NAME = "sdc-minimizer"
 #: The competition evaluator connects to this port.
 DEFAULT_PORT = 50051
 
-#: Strategy used when nothing else is configured. See ``strategies/__init__.py``.
-DEFAULT_STRATEGY = "max_curvature"
+#: Strategy used when nothing else is configured: our best one. See
+#: ``strategies/__init__.py``. ``tool/Dockerfile`` and the ``Makefile`` repeat it.
+DEFAULT_STRATEGY = "speed_hazard"
 
 #: Fraction of the car's area that must be outside the lane to count as OOB.
 #: The organizers use 0.5 but said they may also try smaller values.

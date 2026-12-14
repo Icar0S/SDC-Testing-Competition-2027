@@ -4,6 +4,8 @@ import re
 import tomllib
 from pathlib import Path
 
+from sdc_minimizer.config import DEFAULT_STRATEGY
+
 ROOT = Path(__file__).resolve().parent.parent
 PROTO = ROOT / "proto" / "interface_2027.proto"
 GENERATED = ROOT / "tool" / "src" / "sdc_minimizer" / "generated"
@@ -43,3 +45,16 @@ def test_server_path_does_not_depend_on_mongodb():
     assert "pymongo" not in lock
     for module in (ROOT / "tool" / "src").rglob("*.py"):
         assert "pymongo" not in module.read_text(encoding="utf-8"), module
+
+
+def test_image_makefile_and_docs_agree_on_the_default_strategy():
+    # The image's SDC_STRATEGY is what the evaluator gets, and `make docker-run`
+    # passes the Makefile's STRATEGY into the image, overriding it.
+    dockerfile = (ROOT / "tool" / "Dockerfile").read_text(encoding="utf-8")
+    makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
+    readme = (ROOT / "tool" / "README.md").read_text(encoding="utf-8")
+    # The ENV line, not the comment that shows how to override it.
+    assert re.findall(r"^\s+SDC_STRATEGY=(\w+)", dockerfile, re.MULTILINE) == [DEFAULT_STRATEGY]
+    assert re.findall(r"^STRATEGY\s*\?=\s*(\w+)", makefile, re.MULTILINE) == [DEFAULT_STRATEGY]
+    row = r"^\| `SDC_STRATEGY`\s*\| `(\w+)`"
+    assert re.findall(row, readme, re.MULTILINE) == [DEFAULT_STRATEGY]

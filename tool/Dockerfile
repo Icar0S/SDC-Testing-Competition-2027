@@ -39,7 +39,7 @@ USER sdc
 
 # Defaults; override with `docker run -e SDC_STRATEGY=never_fails ...`.
 ENV SDC_PORT=50051 \
-    SDC_STRATEGY=max_curvature \
+    SDC_STRATEGY=speed_hazard \
     SDC_LOG_LEVEL=INFO
 EXPOSE 50051
 

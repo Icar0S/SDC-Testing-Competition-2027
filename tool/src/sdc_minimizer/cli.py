@@ -7,7 +7,13 @@ import sys
 import click
 
 from sdc_minimizer import __version__
-from sdc_minimizer.config import TOOL_NAME, ConfigError, Settings, configure_logging
+from sdc_minimizer.config import (
+    DEFAULT_STRATEGY,
+    TOOL_NAME,
+    ConfigError,
+    Settings,
+    configure_logging,
+)
 from sdc_minimizer.strategies import STRATEGIES, available_strategies
 
 _LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
@@ -43,7 +49,7 @@ def main() -> None:
 @click.option(
     "--strategy",
     type=click.Choice(available_strategies()),
-    help="Prediction strategy.  [env: SDC_STRATEGY; default: max_curvature]",
+    help=f"Prediction strategy.  [env: SDC_STRATEGY; default: {DEFAULT_STRATEGY}]",
 )
 @click.option(
     "--oob-threshold",
