@@ -80,3 +80,4 @@ convention = "google"
 "tool/src/sdc_minimizer/server.py" = ["N802"]
 "tests/**" = ["D", "N802"]
 "scripts/**" = ["D"]
+"experiments/**" = ["D"]
