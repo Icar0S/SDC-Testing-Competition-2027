@@ -227,7 +227,7 @@ def test_speed_hazard_learns_from_full_trajectories():
     assert strategy.speed.is_fitted
     assert strategy.point_features(sharp[0].points).shape == (
         len(sharp[0]),
-        len(FEATURE_NAMES) + 10,
+        len(FEATURE_NAMES) + 11,  # C: 3, S: 3, E: 4, R: 1
     )
     assert strategy.predict(gentle[0]) == -1
     truth = first_oob_road_index(sharp[0].points, training[0].trajectory.points)

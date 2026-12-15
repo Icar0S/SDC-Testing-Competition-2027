@@ -139,9 +139,11 @@ happens. The per-test CSV in
 
 ## Step 5: ship it
 
-* Make it the default: change `DEFAULT_STRATEGY` in `config.py` **and**
-  `SDC_STRATEGY` in `tool/Dockerfile`. Alternatively, leave the defaults and run
-  `docker run -e SDC_STRATEGY=typical_position ...`.
+* Make it the default: change `DEFAULT_STRATEGY` in `config.py`,
+  `SDC_STRATEGY` in `tool/Dockerfile`, `STRATEGY` in the `Makefile` (which
+  `make docker-run` passes to the image) and the default in `tool/README.md`.
+  `tests/test_repository.py` fails if they disagree. Alternatively, leave the
+  defaults and run `docker run -e SDC_STRATEGY=typical_position ...`.
 * `make docker-build && make docker-check-offline` proves that it works offline.
 * With the tool running (`make docker-run`), `make eval-official` runs the real
   evaluator against it.

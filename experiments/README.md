@@ -177,3 +177,288 @@ uv run python experiments/path1_hazard_inputs.py --part hazard --oob-threshold 0
 
 A full run of `--part hazard` takes about 5 minutes (spline) to 15 minutes
 (gradient boosting, cross-fitted) on a laptop.
+
+## Probes for the next steps (2026-12-14)
+
+Script: [`next_steps_probes.py`](next_steps_probes.py). Outcome: the ranked
+next steps in [docs/status-and-roadmap.md](../docs/status-and-roadmap.md),
+section 4.
+
+**The question.** After Path 1, where is `speed_hazard` still wrong, and which
+next step can fix the most of it? Same data and folds as Path 1: 5 seeds (42 to
+46) × 5 folds, OOB threshold 0.5, `speed_hazard` and `curve_danger` exactly as
+they ship.
+
+### What kind of mistakes are left (`--part mistakes`)
+
+| Per 866 tests, mean of 5 seeds | `curve_danger` | `speed_hazard` |
+|---|---|---|
+| Right decisions / AUC | 70.67 % / 0.725 | 72.06 % / 0.753 |
+| Missed failures / false alarms / found failures | 201 / 53 / 98 | 174 / 68 / 125 |
+| Wrong decisions within 0.1 of the threshold | 64 | 74 |
+| Missed failures with P(fail) below 0.25 | 58 | 60 |
+| Tuned threshold, range over the folds | 0.50 to 0.59 | 0.46 to 0.57 |
+| Right decisions with a fixed threshold of 0.5 | 70.30 % | 72.61 % |
+| Right decisions with the best threshold chosen on the test roads | 71.62 % | 73.00 % |
+| Found failures within ±2 / ±5 / ±10 points; more than 20 off | 12 / 26 / 47 %; 32 % | 14 / 37 / 67 %; 17 % |
+| If every failing road were answered: median distance, within ±10 | 13, 38 % | 10, 54 % |
+
+A fixed 0.5 instead of the tuned threshold changes `speed_hazard`'s right
+decisions by +0.12, −0.46, +0.46, +1.62 and +1.04 points in the 5 seeds, and
+`curve_danger`'s by −0.37 on average. So it is not a rule yet (Path 5).
+
+`speed_hazard`'s P(fail) is close to calibrated (pooled over the 5 seeds):
+
+| P(fail) bin | 0–0.1 | 0.1–0.2 | 0.2–0.3 | 0.3–0.4 | 0.4–0.5 | 0.5–0.6 | 0.6–0.7 | 0.7–1 |
+|---|---|---|---|---|---|---|---|---|
+| Mean P(fail) | 0.07 | 0.15 | 0.25 | 0.35 | 0.45 | 0.55 | 0.65 | 0.82 |
+| Share failing | 0.08 | 0.14 | 0.29 | 0.40 | 0.40 | 0.55 | 0.72 | 0.72 |
+| Tests per seed | 79 | 200 | 172 | 126 | 94 | 74 | 42 | 79 |
+
+Operating points of `speed_hazard` (a fixed P(fail) threshold for all folds):
+
+| Predict a failure when P(fail) ≥ | Right decisions | Failures found | Median distance | Failing tests within ±10 |
+|---|---|---|---|---|
+| 0.3 | 67.34 % | 72.1 % | 8.6 | 42.2 % |
+| 0.4 | 70.39 % | 55.5 % | 8.2 | 34.2 % |
+| 0.5 | 72.61 % | 42.9 % | 7.0 | 28.6 % |
+| the tuned threshold (as shipped) | 72.06 % | 41.8 % | 7.0 | 28.2 % |
+
+### Failures at the road start (`--part road-start`, `--part twins`)
+
+10 of the 299 failures are labelled at road points 0–2. All 10 roads come back
+near their start: the smallest distance between road points 0–10 and road
+points 40 and later is below 10 m.
+
+| The road comes back near its start, within | Roads | Fail at points 0–2 | Fail later | Pass |
+|---|---|---|---|---|
+| 5 m | 7 | 3 | 2 | 2 |
+| 8 m | 18 | 9 | 2 | 7 |
+| 10 m | 22 | 10 | 3 | 9 |
+| 12 m | 28 | 10 | 4 | 14 |
+| 15 m | 42 | 10 | 9 | 23 |
+
+* On 5 roads, a car 2.5 m into the road on the lane centre is already outside
+  the evaluator's lane polygon. The first recorded position is OOB on exactly
+  these 5 roads, and the rule "answer the road point nearest to that start
+  position" gives 1, 2, 1, 2 and 193 for labels 1, 2, 2, 2 and 196.
+* On the other 6 start failures, the car moves backwards past road point 0
+  within 2–4 s.
+* `--part twins`: no two roads are alike (the closest other road differs in
+  curvature by at least 0.0197 1/m somewhere; median 0.0367). Only 5 roads equal
+  a failing road up to 30 points after its failure. All 5 are twins of start
+  failures that do not come back near their start, and all 5 pass.
+* [Path 6](#path-6-failures-at-the-road-start) below turns both kinds of start
+  failure into a check and a model input.
+
+The rules applied to `speed_hazard`'s cross-validated answers (mean of 5 seeds;
+the 10 m was chosen by looking at all 866 roads):
+
+| Answers | Right decisions | Median distance | Mean distance | Failing tests within ±5 | Within ±10 | Exact match | Failures found |
+|---|---|---|---|---|---|---|---|
+| `speed_hazard` | 72.06 % | 7.0 | 17.5 | 15.5 % | 28.2 % | 57.9 % | 125 |
+| + start position outside the lane polygon | 72.54 % | 7.0 | 16.6 | 17.2 % | 29.8 % | 58.2 % | 129 |
+| + answer 0 on every road that comes back within 10 m | 72.42 % | 6.6 | 15.7 | 19.2 % | 32.5 % | 57.9 % | 137 |
+
+### Learning curve (`--part learning-curve`)
+
+`speed_hazard` trained on a random part of each training fold (the same test
+folds), paired with the full fold:
+
+| Training roads per fold | Right decisions | AUC | Median distance |
+|---|---|---|---|
+| about 173 (25 %) | 69.05 % (−3.00) | 0.722 (−0.031 ± 0.014) | 8.6 |
+| about 346 (50 %) | 70.44 % (−1.62) | 0.739 (−0.015 ± 0.005) | 7.6 |
+| about 520 (75 %) | 71.92 % (−0.14) | 0.748 (−0.006 ± 0.003) | 7.2 |
+| 693 (100 %) | 72.06 % | 0.753 | 7.0 |
+
+The AUC grows by about 0.015 per doubling and has not levelled off: more data
+of the same kind should still help (Path 4).
+
+### Near misses (`--part near-miss`)
+
+`speed_hazard` fitted with the labels at a lower OOB threshold, scored against
+the 0.5 labels:
+
+| P(fail) learned from the labels at | AUC against the 0.5 labels |
+|---|---|
+| 0.1 (797 roads failing) | 0.576 |
+| 0.25 (663 roads failing) | 0.649 |
+| 0.5 (299 roads failing) | **0.753** |
+| 0.25 and 0.5, logits added | 0.707 |
+| 0.1, 0.25 and 0.5, logits added | 0.644 |
+
+Near misses happen in other places than the real failures, so they are no
+shortcut to more failure labels (Path 2).
+
+### Physics speed profile (`--part physics-speed`)
+
+A speed limit from the curvature, `min(v_max, sqrt(a_lat / |curvature|))` on a
+smoothed curvature, then a forward pass that accelerates from a standing start
+and a backward pass that brakes before curves. Its 6 parameters are fitted by a
+coordinate search on the training roads. Speed R² on unseen roads (5 folds split
+by road, seed 42, 75,062 samples):
+
+| Speed model | R² |
+|---|---|
+| physics profile alone | 0.314 |
+| additive linear splines (as shipped) | 0.816 |
+| splines + the physics profile as one more input | **0.842** |
+| gradient boosting (Result 1 above, other folds) | 0.847 |
+
+The search is crude: the smoothing window stopped at its 15-point limit. A
+better fit should make the profile stronger on its own (Path 7).
+
+### Reproduce
+
+```bash
+uv run python experiments/next_steps_probes.py --part records         # about 3 minutes; the next three need it
+uv run python experiments/next_steps_probes.py --part mistakes
+uv run python experiments/next_steps_probes.py --part road-start
+uv run python experiments/next_steps_probes.py --part learning-curve  # about 4 minutes
+uv run python experiments/next_steps_probes.py --part twins
+uv run python experiments/next_steps_probes.py --part near-miss       # about 8 minutes
+uv run python experiments/next_steps_probes.py --part physics-speed   # about 2 minutes
+```
+
+## Path 6: failures at the road start
+
+Script: [`path6_road_start.py`](path6_road_start.py). Outcome: a road-start
+check in `curve_danger` (and so in `speed_hazard`) and input R of
+`speed_hazard`, both from
+[`road_start.py`](../tool/src/sdc_minimizer/road_start.py).
+
+**The question.** 10 of the 299 failures are labelled at road points 0–2 (see
+the probe above). Can the tool answer them right, and what does that cost on
+the other roads?
+
+### Two mechanisms
+
+* **The car starts outside the lane (5 roads).** The evaluator's lane is a
+  one-sided buffer of the centre line. When a later part of the road runs back
+  over the start, that buffer leaves out the start of the lane, and the car's
+  first recorded position is already out of bounds. Our geometry code is the
+  evaluator's, so a check finds these roads without any model. It flags the
+  same 5 roads for any start from 2.3 to 5 m into the road and 2 to 3 m right
+  of the centre line. Its answer, the road point nearest to the start, is 1, 2,
+  1, 2 and 193 for labels 1, 2, 2, 2 and 196.
+* **The car rolls back off the start (6 roads).** The car rolls 2.6 to 2.9 m
+  backwards, behind road point 0, where the lane polygon ends, and never drives
+  off. On all 6 roads a later part of the road passes within 5 m of the point
+  5 m behind road point 0. 13 roads do that: these 6, 3 of the first kind, 1
+  that fails at point 8 and 3 that pass. Where the later part crosses about
+  10 m behind the start (2 roads), the car drives off normally. We do not know
+  why the car rolls back.
+
+The first becomes a rule: `curve_danger` checks it before its hazard model and
+leaves these roads out of its training. The second becomes input R of
+`speed_hazard`'s hazard model: 1 at road point 0 of a road that passes behind
+its start, 0 elsewhere. `Initialize` decides how much it matters.
+
+### How we measured
+
+As in Path 1: 5 seeds × 5 folds, the folds of `make eval-local`, and paired
+differences on the same folds. `base` is `speed_hazard` before Path 6; its
+answers equal the earlier runs exactly.
+
+| Variant | What it adds to `base` |
+|---|---|
+| `rule` | the start check |
+| `rule+near` | and an input for roads that come back within 10 m of their start (the probe's definition, fixed before this experiment) |
+| `rule+behind` | and input R as shipped. We defined it after looking at the roads that come back near their start, so its numbers are optimistic. |
+| `rule+chosen` | and input R with both distances chosen inside each training fold (5 distances behind the start × 4 radii), by how well they separate the training roads that fail at the start. This is the honest estimate for `rule+behind`. |
+
+### Result: +0.85 points of right decisions, 4.5 points more failing tests within ±10
+
+Mean of 5 seeds. In brackets: the paired difference from `base` and the number
+of seeds where it is positive.
+
+| Variant | Right decisions | AUC | Failures found | Median distance | Failing tests within ±5 | Within ±10 | Start failures found (of 10) | False alarms |
+|---|---|---|---|---|---|---|---|---|
+| `base` | 72.06 % | 0.7532 | 125.0 | 7.0 | 15.5 % | 28.2 % | 0.8 | 68.0 |
+| `rule` | 72.61 % (+0.55, 4) | 0.7577 | 133.6 | 6.8 | 18.2 % | 30.6 % | 4.0 | 71.8 |
+| `rule+near` | 71.71 % (−0.35, 2) | 0.7616 | 136.2 | 7.0 | 17.7 % | 30.8 % | 5.0 | 82.2 |
+| **`rule+behind`** | **72.91 % (+0.85, 4)** | **0.7655** | **139.4** | 6.8 | **19.2 %** | **32.6 %** | **10.0** | 75.0 |
+| `rule+chosen` | 72.89 % (+0.83, 4) | 0.7635 | 138.2 | 6.9 | 18.9 % | 32.2 % | 9.0 | 74.0 |
+| `curve_danger` | 70.67 % | 0.7252 | 98.0 | 11.0 | 8.5 % | 15.5 % | 1.2 | 53.0 |
+| `curve_danger` + the check | 71.52 % (+0.85, 5) | 0.7307 | 104.6 | 9.8 | 10.8 % | 18.2 % | 5.0 | 52.2 |
+
+* **Where the gain comes from.** On the 15 roads of the two mechanisms,
+  `rule+behind` makes 8 or 9 more right decisions than `base` in every seed:
+  4 or 5 from the check, and 4 from input R (7 failures found, 3 false
+  alarms). On the other 851 roads, refitting the model (5 roads fewer, one
+  input more) flips 7 to 35 borderline decisions per seed, a net −11 to +7.
+  That noise comes from the decision threshold (Path 5), not from the start.
+* **Input R is not a lucky choice.** Chosen inside the training folds, the
+  distances are (5 m behind, 5 m radius) in 19 of 25 folds and (7.5 m, 2.5 m)
+  in 5. The result is within 0.02 points of the shipped definition.
+* **"Comes back within 10 m" is too coarse.** It raises P(fail) on all 17 such
+  roads, and 9 of them pass: 10 more false alarms than `rule`.
+* The AUC goes up in every seed (+0.012 for `rule+behind`).
+* `rule+behind` answers 9.8 of the 10 start failures within ±2 points (`base`:
+  none), most of them exactly: the exact index on failing tests goes from 0.7 %
+  to 3.7 %.
+
+With the official evaluator (it trains and tests on the same 866 tests):
+
+| Official evaluator | Right decisions | Median distance (failures found) | Failing tests within ±10 | Wall time per test |
+|---|---|---|---|---|
+| `speed_hazard` before Path 6 | 74.2 % | 7 points (119) | 26.8 % | 8.1 ms |
+| `speed_hazard` | **75.4 %** | **6 points (136)** | **32.8 %** | 8.1 ms |
+| `curve_danger` before Path 6 | 72.2 % | 10 points (100) | 17.4 % | 6.9 ms |
+| `curve_danger` | 72.7 % | 10 points (110) | 20.1 % | 6.9 ms |
+
+**Time.** The check costs about 0.13 ms per road. Most of it is the lane
+polygon, which is built only for the 4 % of roads that come back within 15 m of
+their start; elsewhere the polygon cannot differ from a plain strip. Input R
+costs 0.05 ms. Measured in one process, `speed_hazard` answers in 1.76 ms
+instead of 1.45 ms, and `curve_danger` in 0.52 ms instead of 0.39 ms. The
+check gives the same answers as the full polygon on all 866 roads, at OOB
+thresholds 0.5, 0.25 and 0.1.
+
+### At OOB threshold 0.25
+
+At 0.25 the check flags the same 5 roads, and the same 10 failures are at the
+road start. `base`, `rule` and `rule+behind`, 5 seeds × 5 folds:
+
+| Threshold 0.25 | Right decisions | AUC | Median distance | Failing tests within ±10 | Start failures within ±2 points (of 10) |
+|---|---|---|---|---|---|
+| `base` | 81.18 % | 0.8091 | 9.4 | 48.8 % | 0 |
+| `rule` | 81.11 % (−0.07, 2) | 0.8104 | 9.0 | 49.5 % | 4.0 |
+| `rule+behind` | 81.36 % (+0.19, 3) | 0.8083 | 8.8 | 50.8 % | 9.4 |
+
+* `base` already predicts a failure on 8.8 of the 10 start failures, but never
+  answers them at the start. Path 6 moves those answers to the start: failing
+  tests within ±10 go up by 2.1 points with `rule+behind`, in all 5 seeds.
+* Right decisions and AUC do not change beyond noise (+0.19 ± 0.21 points,
+  better in 3 of 5 seeds; AUC −0.001).
+* So at 0.25 Path 6 helps the distance and costs nothing.
+
+### Decision
+
+Ship `rule+behind`: the check in `curve_danger` and input R in
+`speed_hazard`. `make eval-local` (seed 42) reproduces the seed-42 rows of the
+experiment: 72.7 % right decisions for `speed_hazard` and 71.6 % for
+`curve_danger`. Seed 42 is now a little below the 5-seed mean of
+`speed_hazard` (72.9 %); before Path 6 it was well above it (73.1 % against
+72.1 %).
+
+| `make eval-local`, seed 42 | `curve_danger` | `speed_hazard` |
+|---|---|---|
+| Right pass/fail decisions | 71.6 % | **72.7 %** |
+| Median distance, found failures | 10 points (n = 106) | **6.5 points** (n = 136) |
+| Precision / recall | 66.7 % / 35.5 % | 65.1 % / 45.5 % |
+| Failing tests answered within ±10 points | 18.1 % | 32.1 % |
+| Exact match, all tests (strictest reading) | 60.0 % | 58.3 % |
+| Fit time per fold / answer time | 5.1 s / 0.70 ms | 7.1 s / 1.74 ms |
+
+The laptop was slower than on the day of the Path 1 table, for the old code
+too (1.45 ms per answer instead of 1.24 ms). "Time" above gives the cost of
+Path 6 alone.
+
+### Reproduce
+
+```bash
+uv run python experiments/path6_road_start.py                     # about 15 minutes
+uv run python experiments/path6_road_start.py --oob-threshold 0.25 --variants base,rule,rule+behind
+```

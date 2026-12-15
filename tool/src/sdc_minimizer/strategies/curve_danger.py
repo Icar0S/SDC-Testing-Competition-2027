@@ -36,6 +36,11 @@ How it works:
      median is the answer with the smallest expected distance to the true point.
      The likeliest point (the mode) is only best when nothing but an exact hit
      counts.
+
+6. One check comes first and needs no model: if the car's start position is
+   already outside the evaluator's lane polygon, the answer is the road point
+   nearest to it (see :mod:`sdc_minimizer.road_start`). ``fit`` leaves those
+   roads out of the hazard model's training.
 """
 
 from __future__ import annotations
@@ -51,6 +56,7 @@ from numpy.typing import NDArray
 from sdc_minimizer.config import Settings
 from sdc_minimizer.domain import Points, Road, TestExecution
 from sdc_minimizer.geometry import NO_OOB, cumulative_length, first_oob_road_index, menger_curvature
+from sdc_minimizer.road_start import start_outside_lane
 from sdc_minimizer.strategies.base import Strategy
 
 logger = logging.getLogger(__name__)
@@ -119,28 +125,29 @@ FEATURE_NAMES: tuple[str, ...] = (
 #: Upper bounds (metres) of the radius classes above, in the same order.
 RADIUS_CLASSES_M: tuple[float, ...] = (16.0, 18.0, 20.0, 25.0)
 
-# Weights fitted on all 866 tests of SensoDat campaign_11_frenetic (OOB 0.5),
-# used when Initialize is never called. Order: intercept, then FEATURE_NAMES,
+# Weights fitted on all 866 tests of SensoDat campaign_11_frenetic (OOB 0.5;
+# fit leaves out the 5 roads where the car starts outside the lane), used when
+# Initialize is never called. Order: intercept, then FEATURE_NAMES,
 # applied to standardized features (see _FALLBACK_MEAN / _FALLBACK_STD).
 # Regenerate with: uv run python -m sdc_minimizer.strategies.curve_danger
 _FALLBACK_WEIGHTS: tuple[float, ...] = (
-    -7.20756, -1.5491, 0.789915, -0.205575, 0.269973, 0.532613, 0.0438276, -0.594223,
-    -0.273469, 0.545592, 0.370895, 0.0675527, 0.0647572, -0.0724921, -0.0859926, 0.707411,
-    0.777831, 0.760393, 0.490352, 0.392657,
+    -7.3271, -1.35803, 0.898798, -0.318137, 0.294071, 0.531713, 0.068932, -0.585085,
+    -0.334478, 0.554947, 0.358151, 0.0650176, 0.0651542, -0.0901784, -0.019623, 0.666152,
+    0.781505, 0.762268, 0.492925, 0.3959,
 )  # fmt: skip
 _FALLBACK_MEAN: tuple[float, ...] = (
-    0.764712, 0.273767, 0.349314, 0.398627, 0.366978, 2.1711, 1.94848, 0.468818,
-    0.896549, 0.208932, 0.296968, 0.209615, 0.332764, 0.809329, 0.308503, 0.207371,
-    0.151852, 0.106317, 0.131335,
+    0.764665, 0.27368, 0.349219, 0.398487, 0.366377, 2.16494, 1.94268, 0.46741, 0.893876,
+    0.208722, 0.297382, 0.209907, 0.333228, 0.809399, 0.308934, 0.206547, 0.152064,
+    0.106466, 0.131518,
 )  # fmt: skip
 _FALLBACK_STD: tuple[float, ...] = (
-    0.424179, 0.17709, 0.170618, 0.253889, 0.48198, 2.57057, 2.63096, 0.58049,
-    0.859092, 0.219662, 0.456922, 0.407034, 0.534457, 0.51077, 0.379683, 0.405424,
-    0.358878, 0.308243, 0.337766,
+    0.424208, 0.177046, 0.170602, 0.253865, 0.481814, 2.5591, 2.62084, 0.577986, 0.855072,
+    0.219639, 0.457106, 0.407242, 0.534685, 0.510806, 0.379773, 0.404828, 0.359083,
+    0.308433, 0.337966,
 )  # fmt: skip
 # P(fail) from which a failure is predicted: the most right pass/fail decisions
 # on that same data.
-_FALLBACK_THRESHOLD: float = 0.552014
+_FALLBACK_THRESHOLD: float = 0.53682
 
 
 def heading_change(points: Points) -> NDArray[np.float64]:
@@ -351,6 +358,13 @@ class CurveDanger(Strategy):
         x = (self.point_features(points) - self.mean) / self.std
         return _sigmoid(self.weights[0] + x @ self.weights[1:])
 
+    def start_answer(self, points: Points) -> int | None:
+        """Return the answer if the car starts outside the lane, else ``None``.
+
+        See :func:`~sdc_minimizer.road_start.start_outside_lane`.
+        """
+        return start_outside_lane(points, oob_threshold=self.settings.oob_threshold)
+
     def fit(self, executions: Sequence[TestExecution]) -> None:
         """Fit the hazard model and the decision threshold on executed tests."""
         usable = [e for e in executions if len(e.road) >= 2 * CURVATURE_WINDOW + 1]
@@ -366,10 +380,23 @@ class CurveDanger(Strategy):
     def fit_hazard(self, executions: Sequence[TestExecution], labels: Sequence[int]) -> None:
         """Fit the hazard model and the decision threshold, given each test's true answer.
 
+        Roads where the car starts outside the lane are answered by
+        :meth:`start_answer`, so the hazard model does not learn from them.
+
         Args:
             executions: Executed tests whose roads are long enough for ``point_features``.
             labels: The official answer of each test: first-OOB road index or ``-1``.
         """
+        kept = [self.start_answer(e.road.points) is None for e in executions]
+        if not all(kept):
+            logger.info(
+                "%s: the car starts outside the lane on %d training roads; "
+                "the start rule answers those",
+                self.name,
+                len(kept) - sum(kept),
+            )
+        executions = [e for e, keep in zip(executions, kept, strict=True) if keep]
+        labels = [label for label, keep in zip(labels, kept, strict=True) if keep]
         if all(label == NO_OOB for label in labels):
             self.decision_threshold = float("inf")
             logger.info("%s: no failing tests in training data; always predicting -1", self.name)
@@ -416,7 +443,13 @@ class CurveDanger(Strategy):
         )
 
     def predict(self, road: Road) -> int:
-        """Return the median first-OOB index if a failure is likely enough, else ``-1``."""
+        """Return the median first-OOB index if a failure is likely enough, else ``-1``.
+
+        A car that starts outside the lane gets :meth:`start_answer` instead.
+        """
+        start = self.start_answer(road.points)
+        if start is not None:
+            return start
         if not self.is_trained or len(road) < 2 * CURVATURE_WINDOW + 1:
             return NO_OOB
         p_first, p_pass = first_oob_distribution(self.hazard(road.points))

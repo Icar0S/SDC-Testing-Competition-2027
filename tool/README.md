@@ -40,7 +40,7 @@ All settings have defaults; override them with `docker run -e NAME=value`.
 
 | Variable            | Default         | Meaning                                                |
 |---------------------|-----------------|--------------------------------------------------------|
-| `SDC_STRATEGY`      | `max_curvature` | Prediction strategy (`never_fails`, `random_point`, `max_curvature`, `curve_danger`, `speed_hazard`) |
+| `SDC_STRATEGY`      | `speed_hazard`  | Prediction strategy (`never_fails`, `random_point`, `max_curvature`, `curve_danger`, `speed_hazard`) |
 | `SDC_PORT`          | `50051`         | gRPC port                                              |
 | `SDC_OOB_THRESHOLD` | `0.5`           | OOB threshold used to label `Initialize` data          |
 | `SDC_SEED`          | unset           | Seed for random strategies                             |
@@ -54,10 +54,21 @@ All settings have defaults; override them with `docker run -e NAME=value`.
   the error and answers `ok=false` without crashing.
 * **`Minimize`** works with or without `Initialize`. It always answers a valid
   index in `[-1, n-1]`, echoes the `testId`, and answers `-1` on any error.
-* **Current strategy (`max_curvature`):** predicts an OOB at the sharpest turn of
-  the road (Menger curvature over about 4.5 m) if that turn is tighter than a
-  radius learned in `Initialize` (default 14 m without training), shifted by a
-  learned index offset.
+* **Current strategy (`speed_hazard`):** a hazard model over the road points.
+  Every point is described by its curve (sharpness, entry and exit, S-bends,
+  the straight before it) and by the car's predicted speed there.
+  `Initialize` fits a speed model on the recorded trajectories, then a
+  logistic model of the probability that the car leaves its lane at each
+  point, given that it has not left it before. `Minimize` answers `-1` when
+  the test is more likely to pass than to fail, and otherwise the median of
+  the predicted first exit point. Without `Initialize`, it uses a hazard
+  model fitted offline on SensoDat, without the speed inputs.
+* **The road start:** where a road runs back over its own start, the
+  evaluator's lane polygon (a one-sided buffer of the centre line) can leave
+  out the start of the lane, so the car starts out of bounds. The tool checks
+  this with the evaluator's own geometry and then answers the road point
+  nearest to the car's start. One more input marks roads whose later part
+  passes just behind the start, where the car sometimes rolls back off it.
 
 The image is based on `python:3.12.16-slim-trixie`, pinned by digest, and
 installs hash-pinned dependencies (`requirements.lock`). It runs as a non-root

@@ -32,7 +32,7 @@ RUN       := $(UV) run
 IMAGE     ?= sdc-minimizer:latest
 CONTAINER ?= sdc-minimizer
 PORT      ?= 50051
-STRATEGY  ?= max_curvature
+STRATEGY  ?= speed_hazard
 TARGET    ?= localhost:$(PORT)
 ARGS      ?=
 
