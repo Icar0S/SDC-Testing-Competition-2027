@@ -3,10 +3,9 @@
 *In English: [status-and-roadmap.md](status-and-roadmap.md). As duas versões
 dizem a mesma coisa; atualize as duas juntas.*
 
-*Última atualização: 2026-12-14, depois do Caminho 7 (um perfil físico de
-velocidade, não entregue) e do primeiro passo do Caminho 5 (o limiar de
-passa/falha), na branch `feat/physics-speed`. Salvo indicação, os números são
-do SensoDat `campaign_11_frenetic` com o limiar OOB padrão de 0,5.*
+*Última atualização: 2026-12-14, com tudo no `main` depois dos PRs #5 e #6
+(Caminhos 5, 6 e 7). Salvo indicação, os números são do SensoDat
+`campaign_11_frenetic` com o limiar OOB padrão de 0,5.*
 
 Esta página responde a três perguntas: o que estamos construindo, onde estamos,
 e quais próximos passos podem nos levar mais perto da melhor ferramenta
@@ -18,7 +17,7 @@ possível.
   (sempre `-1`: 65,5 %). Nas falhas que ele encontra, a resposta fica a uma
   mediana de **6,6 pontos da estrada** do ponto verdadeiro. Ele é o padrão da
   imagem Docker.
-* **Feito em 14/12:**
+* **Feito em 14/12 (PRs #6 e #5, já no `main`):**
   * o padrão da imagem (era o `max_curvature`, 43,1 %) e o Caminho 6, a
     largada: +0,85 ponto de decisões certas;
   * o Caminho 7, um perfil físico de velocidade no modelo de velocidade: o
@@ -47,6 +46,42 @@ possível.
 * **Rebaixado:** o Caminho 2 (extremos do desvio lateral). A versão mais barata
   dele falhou, então agora ele é um diagnóstico de um dia, depois dos passos
   acima.
+
+## Nosso progresso até agora
+
+Tudo isto já está no `main` (PRs #1 a #6); o repositório começou em 10/12. Os
+números são da validação cruzada com 5 folds e 5 seeds, no limiar OOB 0,5, da
+melhor estratégia de cada etapa (o `curve_danger` na base, o `speed_hazard`
+depois). O avaliador oficial treina e testa nos mesmos 866 testes, então os
+números dele são um pouco otimistas.
+
+| Merge em | PR | O que entrou | Decisões certas | Distância mediana | Testes com falha a até ±10 | Avaliador oficial |
+|---|---|---|---|---|---|---|
+| 13/12 | #1–#3 | A base: o servidor gRPC em Docker, a ground truth exata, a avaliação local e a oficial, o CI e o `curve_danger` | 70,7 % | 11 pontos | 15,5 % | 72,2 % |
+| 13/12 | #4 | Caminho 1: o `speed_hazard`, com a velocidade prevista do carro | 72,1 % | 7 pontos | 28,2 % | 74,2 % |
+| 14/12 | #6 | O `speed_hazard` como padrão da imagem; os diagnósticos e este roadmap; Caminho 6, a largada | 72,9 % | 6,8 pontos | 32,6 % | 75,4 % |
+| 14/12 | #5 | Caminho 5, primeiro passo: o limiar calibrado; Caminho 7, o perfil físico (não entregue) | **73,4 %** | **6,6 pontos** | 32,3 % | 75,1 % |
+
+* **Desde a base:** +2,8 pontos de decisões certas, a distância mediana caiu
+  de 11 para 6,6 pontos, e os testes com falha respondidos a até ±10 pontos
+  dobraram (15,5 % → 32,3 %).
+* **Até o PR #6, a imagem respondia com o `max_curvature`** (43,1 % de
+  decisões certas, abaixo de sempre `-1`). Desde ele, responde com o
+  `speed_hazard`.
+* **Meta para 15/01:** 75 % de decisões certas (seção 3). Faltam cerca de 1,6
+  ponto.
+
+Os caminhos do roadmap:
+
+| Caminho | Situação |
+|---|---|
+| 1. Entradas por ponto melhores (a velocidade do carro) | **Feito e entregue** (PR #4) |
+| 2. Os extremos do desvio lateral | Rebaixado: primeiro um diagnóstico de um dia |
+| 3. Um modelo de "onde" dentro da curva que falha | Aberto, se der tempo |
+| 4. Mais dados de treino | **Próximo:** meio dia checando as configurações das coleções do SensoDat |
+| 5. Robustez e estabilidade | Primeiro passo, o limiar: **feito e entregue** (PR #5). Faltam o bagging e os pesos embutidos |
+| 6. Falhas na largada | **Feito e entregue** (PR #6) |
+| 7. Um perfil físico de velocidade | Feito, **não entregue** (PR #5): fica no código, desligado. O gradient boosting que ele tentou igualar espera uma decisão do time |
 
 ---
 
@@ -123,7 +158,7 @@ estamos perto dos limites que os dados permitem (seção 3).
 | Critério | Agora | Veredito |
 |---|---|---|
 | Tempo de inicialização | `speed_hazard`: cerca de 6 s para receber 866 testes e treinar com eles (rodada do avaliador oficial) | **Bom.** Não é onde a competição se decide agora. Manter abaixo de uns 10 s. |
-| Tempo de minimização | `speed_hazard`: de 1,5 a 1,8 ms por estrada na ferramenta, dependendo do dia (`curve_danger`: de 0,4 a 0,7 ms); o Caminho 6 acrescentou 0,3 ms. Cerca de 8 ms com o avaliador, o MongoDB e o Docker. | **Bom.** Acima da nossa meta de 1 ms, mas o tempo de ida e volta do próprio avaliador domina. |
+| Tempo de minimização | `speed_hazard`: de 1,3 a 1,8 ms por estrada na ferramenta, dependendo do dia (`curve_danger`: de 0,4 a 0,7 ms); o Caminho 6 acrescentou 0,3 ms. De 7 a 8 ms com o avaliador, o MongoDB e o Docker. | **Bom.** Acima da nossa meta de 1 ms, mas o tempo de ida e volta do próprio avaliador domina. |
 | Acurácia | `speed_hazard`: **73,4 %** de decisões certas de passa/falha em 5 seeds (65,5 % para sempre `-1`, 71,5 % para o `curve_danger`); **6,6 pontos da estrada** de distância mediana nas falhas encontradas (9,8 no `curve_danger`) | **Ainda é aqui o trabalho.** Os Caminhos 1 e 6 levaram a distância até a meta; agora a lacuna são as decisões de passa/falha. |
 
 ### O que está construído
@@ -304,8 +339,8 @@ cada uma de um jeito:
 
 | Significado | Onde estamos | Limite conhecido |
 |---|---|---|
-| 99 % de decisões certas de passa/falha | 72,9 % | **Desconhecido.** Depende de quanto do resultado a forma da estrada decide. O SensoDat não tem execuções repetidas nem duas estradas iguais (fato 13), então não conseguimos medir a aleatoriedade do próprio simulador. Nosso melhor sinal separa as estradas com AUC 0,75, e ele ainda melhora com mais dados (fato 14). |
-| 99 % das respostas a poucos pontos | 19,2 % de todos os testes com falha a até ±5 (41 % das falhas que encontramos); distância mediana de 7 nas falhas encontradas | **Possível em princípio a ±2.** O ruído do rótulo (fato 7) é de só 1–3 pontos. O limite é prever o carro, não o rótulo. |
+| 99 % de decisões certas de passa/falha | 73,4 % | **Desconhecido.** Depende de quanto do resultado a forma da estrada decide. O SensoDat não tem execuções repetidas nem duas estradas iguais (fato 13), então não conseguimos medir a aleatoriedade do próprio simulador. Nosso melhor sinal separa as estradas com AUC 0,77, e ele ainda melhora com mais dados (fato 14). |
+| 99 % das respostas a poucos pontos | 19,1 % de todos os testes com falha a até ±5 (42 % das falhas que encontramos); distância mediana de 6,6 nas falhas encontradas | **Possível em princípio a ±2.** O ruído do rótulo (fato 7) é de só 1–3 pontos. O limite é prever o carro, não o rótulo. |
 | 99 % de índice exato | 3,7 % nos testes com falha, a maioria falhas na largada | **Impossível.** O rótulo pula 1–3 pontos entre amostras do carro, então mesmo um modelo perfeito acertaria só em cerca de metade das vezes. |
 
 Então "99 %" é uma direção, não uma meta que alguém consiga atingir. Numa
@@ -314,18 +349,19 @@ permitem**, e mais perto que as outras ferramentas.
 
 **Metas realistas para a submissão, para medir o progresso:**
 
-| Métrica (validação cruzada com 5 folds, 5 seeds) | Antes do Caminho 1 (`curve_danger`) | Agora (`speed_hazard`, depois do Caminho 6) | Meta 15 jan |
+| Métrica (validação cruzada com 5 folds, 5 seeds) | Antes do Caminho 1 (`curve_danger`) | Agora (`speed_hazard`, depois dos Caminhos 6 e 5) | Meta 15 jan |
 |---|---|---|---|
-| Decisões certas de passa/falha | 70,7 % | 72,9 % | 75 % ou mais |
+| Decisões certas de passa/falha | 70,7 % | 73,4 % | 75 % ou mais |
 | AUC de passa/falha | 0,725 | 0,766 | 0,78 ou mais |
-| Falhas encontradas (recall) | 33 % | **47 %, precisão de 65 % (atingida)** | 45 % ou mais, com a mesma precisão (cerca de 65 %) |
-| Distância mediana, falhas encontradas | 11 pontos | **7 pontos (atingida)** | 7 pontos ou menos |
-| Testes com falha respondidos a até ±10 pontos | 15,5 % | 32,6 % | 35 % ou mais |
-| Tempo de inicialização / de resposta | 2,7 s / 0,3 ms | de 6 a 7 s / de 1,5 a 1,8 ms | menos de 10 s / cerca de 1 ms |
+| Falhas encontradas (recall) | 33 % | **45 %, precisão de 67 % (atingida)** | 45 % ou mais, com a mesma precisão (cerca de 65 %) |
+| Distância mediana, falhas encontradas | 11 pontos | **6,6 pontos (atingida)** | 7 pontos ou menos |
+| Testes com falha respondidos a até ±10 pontos | 15,5 % | 32,3 % | 35 % ou mais |
+| Tempo de inicialização / de resposta | 2,7 s / 0,3 ms | de 6 a 7 s / de 1,3 a 1,8 ms | menos de 10 s / cerca de 1 ms |
 
-Com o Caminho 6 feito, os ganhos esperados dos passos que faltam na seção 4
-somam cerca de 74,5–75 % de decisões certas. Então a meta de 75 % ainda exige
-que todos os passos funcionem.
+Faltam cerca de 1,6 ponto para a meta de 75 %. Os ganhos esperados dos passos
+que faltam na seção 4 somam cerca de 1,7 ponto (Caminho 4: +1, se houver
+coleções com as mesmas configurações; gradient boosting: +0,5; o resto do
+Caminho 5: +0,2). Então a meta ainda exige que quase todos funcionem.
 
 ---
 
@@ -350,10 +386,10 @@ de 0,25), e 41 % das falhas encontradas ficam a até ±5 pontos.
 
 ### Os melhores próximos passos, em ordem
 
-Feito em 14/12: o `speed_hazard` como padrão da imagem, o Caminho 6, o
-Caminho 7 (não entregue) e o primeiro passo do Caminho 5 (detalhes abaixo). O
-resto, ordenado pelo ganho esperado em relação ao esforço, com o que já
-medimos:
+Feito em 14/12 (PRs #6 e #5): o `speed_hazard` como padrão da imagem, o
+Caminho 6, o Caminho 7 (não entregue) e o primeiro passo do Caminho 5
+(detalhes abaixo). O resto, ordenado pelo ganho esperado em relação ao
+esforço, com o que já medimos:
 
 | # | Passo | Evidência até agora | Ganho esperado | Esforço | Risco |
 |---|---|---|---|---|---|
@@ -579,8 +615,8 @@ média, e quase-saídas não são simplesmente falhas pequenas.
 
 | Semana | Foco |
 |---|---|
-| 13 dez | **Feito:** Caminho 1, entregue como `speed_hazard`. Diagnósticos para os próximos passos. |
-| 14–20 dez | **Feito:** `speed_hazard` como padrão da imagem; Caminho 6 (largada); Caminho 7 (perfil físico de velocidade, não entregue); primeiro passo do Caminho 5 (o limiar). **Próximo:** a checagem das configurações do Caminho 4; uma decisão sobre o gradient boosting. |
+| 13 dez | **Feito:** a base (PRs #1–#3); Caminho 1, entregue como `speed_hazard` (PR #4). Diagnósticos para os próximos passos. |
+| 14–20 dez | **Feito:** `speed_hazard` como padrão da imagem; Caminho 6 (largada); Caminho 7 (perfil físico de velocidade, não entregue); primeiro passo do Caminho 5, o limiar (PRs #6 e #5). **Próximo:** a checagem das configurações do Caminho 4; uma decisão sobre o gradient boosting. |
 | 21–27 dez | Caminho 4: o treino com as coleções extras, se alguma bater. O gradient boosting, se o time quiser o scikit-learn na imagem. |
 | 28 dez – 3 jan | O resto do Caminho 5 (bagging, pesos embutidos). Diagnóstico do Caminho 2 (um dia): seguir ou parar. |
 | 4–10 jan | Caminho 3 se der tempo. Congelamento das features, gerar de novo os pesos embutidos, validação cruzada final e rodada oficial. |
@@ -603,7 +639,7 @@ make verify-ground-truth                          # nossos rótulos contra os do
 make test && make lint
 uv run python experiments/path1_hazard_inputs.py --part hazard   # Caminho 1, cerca de 5 minutos
 uv run python experiments/path6_road_start.py                    # Caminho 6, cerca de 15 minutos
-uv run --with scikit-learn python experiments/path7_physics_speed.py --part hazard   # Caminho 7, cerca de 20 minutos
+uv run --with scikit-learn python experiments/path7_physics_speed.py --part hazard   # Caminho 7, cerca de 15 minutos
 uv run python experiments/path5_threshold.py --part cv           # o limiar do Caminho 5, cerca de 20 minutos
 uv run python experiments/next_steps_probes.py --part records    # depois --part mistakes, road-start, learning-curve, ...
 ```

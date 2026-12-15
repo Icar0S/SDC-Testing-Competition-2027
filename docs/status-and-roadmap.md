@@ -3,9 +3,8 @@
 *Em português: [status-and-roadmap.pt-BR.md](status-and-roadmap.pt-BR.md). Both
 versions say the same thing; update them together.*
 
-*Last updated: 2026-12-14, after Path 7 (a physics speed profile, not shipped)
-and the first step of Path 5 (the pass/fail threshold), on branch
-`feat/physics-speed`. Unless stated otherwise, numbers are on SensoDat
+*Last updated: 2026-12-14, with everything on `main` after PRs #5 and #6
+(Paths 5, 6 and 7). Unless stated otherwise, numbers are on SensoDat
 `campaign_11_frenetic` with the default OOB threshold 0.5.*
 
 This page answers three questions: what we are building, where we stand, and
@@ -16,7 +15,7 @@ which next steps can bring us closest to the best possible tool.
 * **Now:** `speed_hazard` makes **73.4 %** right pass/fail decisions (always
   `-1`: 65.5 %). On the failures it finds, its answer is a median of **6.6
   road points** from the true one. It is the Docker image's default.
-* **Done on 14 Dec:**
+* **Done on 14 Dec (PRs #6 and #5, now on `main`):**
   * the image default (it was `max_curvature`, 43.1 %), and Path 6, the road
     start: +0.85 points of right decisions;
   * Path 7, a physics speed profile in the speed model: the speed model is now
@@ -41,6 +40,41 @@ which next steps can bring us closest to the best possible tool.
      and the built-in model.
 * **Demoted:** Path 2 (drift extremes). Its cheapest version failed, so it is
   now a one-day probe after the steps above.
+
+## Our progress so far
+
+All of this is on `main` (PRs #1 to #6); the repository started on 10 Dec.
+The numbers are 5-fold cross-validation over 5 seeds at OOB threshold 0.5, for
+the best strategy of each stage (`curve_danger` in the base, `speed_hazard`
+after it). The official evaluator trains and tests on the same 866 tests, so
+its numbers are slightly optimistic.
+
+| Merged | PR | What it brought | Right decisions | Median distance | Failing tests within ±10 | Official evaluator |
+|---|---|---|---|---|---|---|
+| 13 Dec | #1–#3 | The base: the gRPC server in Docker, the exact ground truth, the local and official evaluation, CI, and `curve_danger` | 70.7 % | 11 points | 15.5 % | 72.2 % |
+| 13 Dec | #4 | Path 1: `speed_hazard`, with the car's predicted speed | 72.1 % | 7 points | 28.2 % | 74.2 % |
+| 14 Dec | #6 | `speed_hazard` as the image default; the probes and this roadmap; Path 6, the road start | 72.9 % | 6.8 points | 32.6 % | 75.4 % |
+| 14 Dec | #5 | Path 5's first step: the calibrated threshold; Path 7, the physics profile (not shipped) | **73.4 %** | **6.6 points** | 32.3 % | 75.1 % |
+
+* **Since the base:** +2.8 points of right decisions, the median distance down
+  from 11 to 6.6 points, and the failing tests answered within ±10 points
+  doubled (15.5 % → 32.3 %).
+* **Until PR #6, the image answered with `max_curvature`** (43.1 % right
+  decisions, below always `-1`). Since then it answers with `speed_hazard`.
+* **Target for 15 Jan:** 75 % right decisions (section 3), about 1.6 points
+  away.
+
+The paths of the roadmap:
+
+| Path | Status |
+|---|---|
+| 1. Better per-point inputs (the car's speed) | **Done and shipped** (PR #4) |
+| 2. Extremes of the lateral drift | Demoted: a one-day probe first |
+| 3. A model of "where" inside the failing curve | Open, if time allows |
+| 4. More training data | **Next:** half a day checking the settings of SensoDat's collections |
+| 5. Robustness and stability | First step, the threshold: **done and shipped** (PR #5). Bagging and the built-in weights remain |
+| 6. Failures at the road start | **Done and shipped** (PR #6) |
+| 7. A physics speed profile | Done, **not shipped** (PR #5): it stays in the code, off. The gradient boosting model it tried to match awaits a team decision |
 
 ---
 
@@ -115,7 +149,7 @@ the data allows (section 3).
 | Criterion | Now | Verdict |
 |---|---|---|
 | Time to initialize | `speed_hazard`: about 6 s to receive and fit 866 tests (official evaluator run) | **Fine.** Not where the competition is decided now. Keep it under about 10 s. |
-| Time to minimize | `speed_hazard`: 1.5 to 1.8 ms per road in the tool, depending on the day (`curve_danger`: 0.4 to 0.7 ms); Path 6 added 0.3 ms. About 8 ms with the evaluator, MongoDB and Docker. | **Fine.** Above our 1 ms aim, but the evaluator's own round trip dominates. |
+| Time to minimize | `speed_hazard`: 1.3 to 1.8 ms per road in the tool, depending on the day (`curve_danger`: 0.4 to 0.7 ms); Path 6 added 0.3 ms. 7 to 8 ms with the evaluator, MongoDB and Docker. | **Fine.** Above our 1 ms aim, but the evaluator's own round trip dominates. |
 | Accuracy | `speed_hazard`: **73.4 %** right pass/fail decisions over 5 seeds (65.5 % for always `-1`, 71.5 % for `curve_danger`); **6.6 road points** median distance on the failures found (9.8 for `curve_danger`) | **This is still the work.** Paths 1 and 6 cut the distance to our target; pass/fail decisions are the gap now. |
 
 ### What is built
@@ -291,8 +325,8 @@ differently:
 
 | Meaning | Where we are | Known limit |
 |---|---|---|
-| 99 % right pass/fail decisions | 72.9 % | **Unknown.** It depends on how much of the outcome the road shape decides. SensoDat has no repeated runs and no two roads alike (fact 13), so we cannot measure the simulator's own randomness. Our best signal separates roads with AUC 0.75, and it still grows with more data (fact 14). |
-| 99 % of answers within a few points | 19.2 % of all failing tests within ±5 (41 % of the failures we find); median distance 7 on found failures | **Possible in principle at ±2.** The label noise (fact 7) is only 1–3 points. The limit is predicting the car, not the label. |
+| 99 % right pass/fail decisions | 73.4 % | **Unknown.** It depends on how much of the outcome the road shape decides. SensoDat has no repeated runs and no two roads alike (fact 13), so we cannot measure the simulator's own randomness. Our best signal separates roads with AUC 0.77, and it still grows with more data (fact 14). |
+| 99 % of answers within a few points | 19.1 % of all failing tests within ±5 (42 % of the failures we find); median distance 6.6 on found failures | **Possible in principle at ±2.** The label noise (fact 7) is only 1–3 points. The limit is predicting the car, not the label. |
 | 99 % exact index | 3.7 % on failing tests, mostly the start failures | **Not possible.** The label jumps 1–3 points between car samples, so even a perfect model would hit it only about half of the time. |
 
 So "99 %" is a direction, not a target anyone can reach. In a competition
@@ -301,18 +335,19 @@ allows**, and closer than the other tools.
 
 **Realistic targets for the submission, to measure progress:**
 
-| Metric (5-fold CV, 5 seeds) | Before Path 1 (`curve_danger`) | Now (`speed_hazard`, after Path 6) | Target 15 Jan |
+| Metric (5-fold CV, 5 seeds) | Before Path 1 (`curve_danger`) | Now (`speed_hazard`, after Paths 6 and 5) | Target 15 Jan |
 |---|---|---|---|
-| Right pass/fail decisions | 70.7 % | 72.9 % | 75 % or more |
+| Right pass/fail decisions | 70.7 % | 73.4 % | 75 % or more |
 | Pass/fail AUC | 0.725 | 0.766 | 0.78 or more |
-| Failures found (recall) | 33 % | **47 %, precision 65 % (reached)** | 45 % or more, at the same precision (about 65 %) |
-| Median distance, failures found | 11 points | **7 points (reached)** | 7 points or less |
-| Failing tests answered within ±10 points | 15.5 % | 32.6 % | 35 % or more |
-| Initialization / answer time | 2.7 s / 0.3 ms | 6 to 7 s / 1.5 to 1.8 ms | under 10 s / about 1 ms |
+| Failures found (recall) | 33 % | **45 %, precision 67 % (reached)** | 45 % or more, at the same precision (about 65 %) |
+| Median distance, failures found | 11 points | **6.6 points (reached)** | 7 points or less |
+| Failing tests answered within ±10 points | 15.5 % | 32.3 % | 35 % or more |
+| Initialization / answer time | 2.7 s / 0.3 ms | 6 to 7 s / 1.3 to 1.8 ms | under 10 s / about 1 ms |
 
-With Path 6 done, the expected gains of the remaining steps in section 4 add
-up to about 74.5–75 % right decisions. So the 75 % target still needs every
-step to deliver.
+We are about 1.6 points short of the 75 % target. The expected gains of the
+remaining steps in section 4 add up to about 1.7 points (Path 4: +1, if
+collections with the same settings exist; gradient boosting: +0.5; the rest
+of Path 5: +0.2). So the target still needs almost every step to deliver.
 
 ---
 
@@ -337,9 +372,9 @@ failures, 67 false alarms; 58 of the misses have P(fail) below 0.25), and
 
 ### The best next steps, ranked
 
-Done on 14 Dec: `speed_hazard` as the image default, Path 6, Path 7 (not
-shipped) and the first step of Path 5 (details below). The rest, ranked by
-expected gain for the effort, with what we already measured:
+Done on 14 Dec (PRs #6 and #5): `speed_hazard` as the image default, Path 6,
+Path 7 (not shipped) and the first step of Path 5 (details below). The rest,
+ranked by expected gain for the effort, with what we already measured:
 
 | # | Step | Evidence so far | Expected gain | Effort | Risk |
 |---|---|---|---|---|---|
@@ -559,8 +594,8 @@ not its average, and near misses are not simply small failures.
 
 | Week | Focus |
 |---|---|
-| 13 Dec | **Done:** Path 1, shipped as `speed_hazard`. Probes for the next steps. |
-| 14–20 Dec | **Done:** `speed_hazard` as the image default; Path 6 (road start); Path 7 (physics speed profile, not shipped); Path 5's first step (the threshold). **Next:** the settings check of Path 4; a decision on gradient boosting. |
+| 13 Dec | **Done:** the base (PRs #1–#3); Path 1, shipped as `speed_hazard` (PR #4). Probes for the next steps. |
+| 14–20 Dec | **Done:** `speed_hazard` as the image default; Path 6 (road start); Path 7 (physics speed profile, not shipped); Path 5's first step, the threshold (PRs #6 and #5). **Next:** the settings check of Path 4; a decision on gradient boosting. |
 | 21–27 Dec | Path 4: training with the extra collections if any match. Gradient boosting, if the team wants scikit-learn in the image. |
 | 28 Dec – 3 Jan | The rest of Path 5 (bagging, built-in weights). Path 2 probe (one day): go or stop. |
 | 4–10 Jan | Path 3 if time allows. Feature freeze, regenerate built-in weights, final CV and official run. |
@@ -583,7 +618,7 @@ make verify-ground-truth                          # our labels vs the evaluator'
 make test && make lint
 uv run python experiments/path1_hazard_inputs.py --part hazard   # Path 1, about 5 minutes
 uv run python experiments/path6_road_start.py                    # Path 6, about 15 minutes
-uv run --with scikit-learn python experiments/path7_physics_speed.py --part hazard   # Path 7, about 20 minutes
+uv run --with scikit-learn python experiments/path7_physics_speed.py --part hazard   # Path 7, about 15 minutes
 uv run python experiments/path5_threshold.py --part cv           # Path 5's threshold, about 20 minutes
 uv run python experiments/next_steps_probes.py --part records    # then --part mistakes, road-start, learning-curve, ...
 ```
