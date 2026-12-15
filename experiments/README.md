@@ -733,3 +733,323 @@ uv run python experiments/path5_threshold.py --part cv --oob-threshold 0.25
 uv run python experiments/path5_threshold.py --part in-sample              # about 2 minutes
 uv run python experiments/path5_threshold.py --part in-sample --oob-threshold 0.25
 ```
+
+## Path 4: training on more SensoDat collections
+
+Script: [`path4_more_data.py`](path4_more_data.py). Outcome: nothing shipped
+yet. A gradient boosting hazard model, trained beforehand on the roads of the
+other Frenetic collections, makes about 5 more right decisions per 100 tests
+than `speed_hazard`, in every seed. Shipping it needs team decisions (see
+Decision).
+
+**The question.** The hazard model still learns from more data: in the
+learning curve above, its AUC grows by 0.015 each time the training data
+doubles. SensoDat has 36 collections, and we trained on one of them
+(`campaign_11_frenetic`, 866 tests). Do the others, run with the same
+settings, make more right pass/fail decisions on `campaign_11_frenetic`?
+
+### The data
+
+`--part fetch` downloads every other collection from the SensoDat repository
+(12.9 GB of Git LFS objects, each checked against its SHA-256) and keeps only
+what the tool sees: the road, the car's positions and the outcome.
+
+* **34 collections, 30,662 tests**, all run with the settings of
+  `campaign_11_frenetic` (risk factor 1.5, OOB 0.5, top speed 120, no
+  obstacles). `campaign_2_frenetic_v` is left out: its documents do not record
+  their settings. 108 tests without a trajectory are skipped.
+* By test generator, failing at OOB threshold 0.5 by our ground truth:
+
+  | Generator | Collections | Tests | Failing |
+  |---|---|---|---|
+  | AmbieGen | 13 | 12,464 | 37.2 % |
+  | Frenetic | 12 | 11,200 | 26.7 % |
+  | FreneticV | 9 | 6,998 | 24.5 % |
+  | `campaign_11_frenetic` (ours) | 1 | 866 | 34.5 % |
+
+* **None of them is one of our roads** (`--part overlap`): no road is
+  identical to one of ours, and none has the same shape (largest curvature
+  difference below 0.005 1/m), also when moved or turned.
+* **The same conventions:** in every collection the car starts about 3.5 m
+  from road point 0, never at the other end, and drives a median 2.5 m right of
+  the centre line, as in ours.
+* **Two sampling rates.** Ours records the car's position about every 1.6 m,
+  and so do 9 other collections (8,502 tests: campaign_10 and 11 AmbieGen,
+  `campaign_11_frenetic_v`, all of campaigns 13 and 14). The other 25 record it
+  about every 0.7 m. The speed model learns metres per trajectory sample, so it
+  only learns from roads sampled like ours.
+* **The simulator is nearly deterministic.** 59 roads were run more than once
+  (all in AmbieGen collections), 257 pairs of runs. They agree on pass or fail
+  in 95.3 % of the pairs, and on the exact answer in 85.6 %. That noise is far
+  from what keeps us below 80 % right decisions.
+
+### How we measured
+
+As in Paths 5–7: 5 seeds × 5 folds of `make eval-local` on
+`campaign_11_frenetic`, paired on the same folds with `speed_hazard` as
+shipped (`base`: 73.44 % right decisions, AUC 0.7655). In brackets: the paired
+difference from `base` and the number of seeds where it is positive. Extra
+roads only ever train. The test folds are always the same
+`campaign_11_frenetic` tests, and the pass/fail threshold is chosen on the
+`campaign_11_frenetic` training roads only, as `Initialize` would do with the
+competition's tests. The rule we set beforehand: keep a change if it makes
+more right decisions in at least 4 of 5 seeds and the AUC does not drop.
+
+The hazard model learns from one row per road point, and 30,000 roads give 5
+million rows, too many for a laptop. So the extra roads keep every exit row
+and a random 10 % of their in-lane rows, each weighted by 10, which keeps the
+same expected likelihood.
+
+### Result 1: the logistic hazard model does not gain
+
+`--part cv`: `speed_hazard`'s own model, with extra roads in its training
+folds. The speed model of every variant but `base` learns from our training
+roads and 2,000 random roads of the 9 collections sampled like ours.
+
+| Variant | Right decisions | AUC | Failures found | Median distance | Failing tests within ±10 | False alarms |
+|---|---|---|---|---|---|---|
+| `base` | 73.44 % | 0.7655 | 136.0 | 6.6 | 32.3 % | 67.0 |
+| `speed`: only the larger speed model | 73.81 % (+0.37, 4) | 0.7657 | 136.2 | 6.6 | 32.1 % | 64.0 |
+| `+same/4`: hazard rows of a quarter of the roads sampled like ours | 72.22 % (−1.22, 0) | 0.7586 | 119.6 | 6.2 | 29.6 % | 61.2 |
+| `+same`: of all of them | 72.47 % (−0.97, 0) | 0.7630 | 120.8 | 6.9 | 29.4 % | 60.2 |
+| `+same offsets`: one intercept per collection | 72.38 % (−1.06, 0) | 0.7633 | 118.8 | 6.8 | 28.0 % | 59.0 |
+| `+all`: of all 34 collections | 72.61 % (−0.83, 0) | 0.7702 | 127.4 | 7.5 | 27.8 % | 65.6 |
+| `+all offsets` | 72.59 % (−0.86, 0) | 0.7702 | 123.4 | 7.0 | 28.2 % | 61.8 |
+
+* The logistic model is too simple to use more roads: with all 34 collections
+  its AUC rises by only 0.005, and it finds fewer failures. Intercepts per
+  collection do not change that.
+* Only `speed` passes the rule: +0.37 points, better in 4 of 5 seeds, with 3
+  fewer false alarms.
+
+### Result 2: a model fitted on one collection, scored on another
+
+`--part transfer`: `speed_hazard` fitted on all tests of one collection and
+scored on all of `campaign_11_frenetic`, and the other way round.
+
+| Fitted on | AUC on our tests | Right decisions on our tests | Our model on theirs: AUC |
+|---|---|---|---|
+| our own training folds (`base`) | 0.766 | 73.4 % | — |
+| one Frenetic collection | 0.745–0.776 | 70.2–73.6 % | 0.729–0.806 |
+| one FreneticV collection (8 with 500 tests or more) | 0.722–0.763 | 70.8–72.9 % | 0.723–0.779 |
+| one AmbieGen collection | 0.675–0.743 | 65.2–71.6 % | 0.627–0.724 |
+
+* About 950 tests of another Frenetic campaign rank our roads as well as our
+  own 693 training tests do: same generator, same simulator.
+* AmbieGen roads teach less about Frenetic roads, and the other way round.
+
+### Result 3: gradient boosting learns from the extra roads
+
+`--part boost`: the hazard model is scikit-learn's
+`HistGradientBoostingClassifier` (200 trees of 31 leaves, at least 200 rows
+per leaf, learning rate 0.1), on `speed_hazard`'s 30 inputs. One speed model,
+fitted on 2,000 extra roads sampled like ours, gives every road its inputs, the
+same in every fold.
+
+* `boost`: our training roads only.
+* `boost +frenetic`, `boost +all`: our training roads and the extra roads of
+  the Frenetic and FreneticV collections (18,168 roads), or of all 34
+  collections; refitted in every fold.
+* `boost frenetic`, `boost extras`: those extra roads only, never ours. The
+  model is fitted once, before any fold, like a model built into the image.
+  Our training roads only choose the threshold.
+* `recal frenetic`: `boost frenetic`'s logit, recalibrated on our training
+  roads (two numbers).
+* `logistic`: `speed_hazard`'s model with the same fixed speed model.
+* The threshold rule: `calibrated` (as shipped), `tuned` (the most right
+  decisions on the training roads) or `rate` (as many predicted failures as
+  the training roads have).
+
+| Variant | Right decisions | AUC | Failures found | Median distance | Failing tests within ±10 | False alarms |
+|---|---|---|---|---|---|---|
+| `base` | 73.44 % | 0.7655 | 136.0 | 6.6 | 32.3 % | 67.0 |
+| `logistic` | 73.63 % (+0.19, 3) | 0.7657 | 136.4 | 6.8 | 31.2 % | 65.8 |
+| `boost` | 72.54 % (−0.90, 0) | 0.7822 | 115.4 | 3.8 | 30.8 % | 54.2 |
+| `boost +frenetic` | 76.35 % (+2.91, 5) | 0.8312 | 172.4 | 3.0 | 48.8 % | 78.2 |
+| `boost +all` | 74.90 % (+1.46, 5) | 0.8210 | 163.0 | 3.0 | 45.6 % | 81.4 |
+| `boost extras` | 76.03 % (+2.59, 5) | 0.8256 | 162.6 | 3.0 | 44.4 % | 71.2 |
+| `boost frenetic` | 76.42 % (+2.98, 5) | 0.8291 | 164.8 | 3.0 | 47.4 % | 70.0 |
+| `boost frenetic tuned` | 75.98 % (+2.54, 5) | 0.8291 | 190.2 | 3.0 | 53.9 % | 99.2 |
+| `boost frenetic rate` | 76.79 % (+3.35, 5) | 0.8291 | 199.0 | 3.0 | 56.0 % | 101.0 |
+| `recal frenetic` | 75.87 % (+2.43, 5) | 0.8259 | 164.0 | 3.0 | 45.8 % | 74.0 |
+| `recal frenetic tuned` | 76.35 % (+2.91, 5) | 0.8259 | 187.8 | 3.0 | 51.7 % | 93.6 |
+
+* **Boosting is what learns from more roads.** On our roads alone it ranks
+  better than `base` (AUC +0.017) but decides worse. With the Frenetic roads
+  its AUC jumps by 0.064 and it makes about 3 more right decisions per 100
+  tests, in every seed.
+* **Our own roads add nothing to the Frenetic ones:** `boost frenetic`, which
+  never sees them, is as good as `boost +frenetic`. So the model can be
+  trained once and built into the image; `Initialize` only chooses the
+  threshold.
+* **AmbieGen roads cost a little** (`+all`, `extras`), as Result 2 suggested.
+* **The failures it finds are located better:** median distance 3.0 instead
+  of 6.6, and 47–56 % of the failing tests answered within ±10 instead of 32 %.
+
+### Result 4: settings, road context, ensembles and the threshold
+
+All models here are trained on the Frenetic roads only, like `boost
+frenetic`. `+ context` adds the speed model's 18 road context inputs (the
+curvature from 25 points behind to 50 ahead). `ensemble` averages the
+per-point hazards of four models, in logit: 200 trees of 31 or of 63 leaves,
+500 trees at learning rate 0.05, and 400 trees of 63 leaves at learning rate
+0.05. `mixed` averages 8: each of those four with and without the road
+context. Right decisions per threshold rule:
+
+| Hazard model | AUC | `calibrated` | `tuned` | `rate` |
+|---|---|---|---|---|
+| 200 trees, 31 leaves (Result 3) | 0.8291 | 76.42 % | 75.98 % | 76.79 % |
+| the same + context | 0.8328 | 76.91 % | 76.91 % | 77.55 % |
+| 63 leaves, 100 rows per leaf | 0.8371 | **78.15 % (+4.71, 5)** | 77.58 % | 76.58 % |
+| the same + context | 0.8326 | 76.95 % | 76.88 % | 77.00 % |
+| 500 trees, learning rate 0.05 | 0.8296 | 76.00 % | 77.94 % | 77.67 % |
+| the same + context | 0.8355 | 76.67 % | 77.27 % | 77.44 % |
+| 63 leaves, 100 rows per leaf, 400 trees, learning rate 0.05, + context | 0.8374 | 77.27 % | 76.35 % | 77.58 % |
+| 127 leaves, 50 rows per leaf | 0.8285 | 75.75 % | 76.37 % | 75.80 % |
+| the same + context | 0.8321 | 75.89 % | 75.45 % | 76.28 % |
+| 63 leaves, 100 rows per leaf, with a gradient boosting speed model (8,502 roads) | 0.8218 | 74.80 % | 74.94 % | 76.21 % |
+| the same + context | 0.8237 | 75.70 % | 76.51 % | 76.72 % |
+| `ensemble` | 0.8354 | 77.69 % | 77.97 % | 77.21 % |
+| `ensemble` + context | 0.8380 | 76.88 % | 78.04 % | **78.50 % (+5.06, 5)** |
+| `mixed` | **0.8404** | 77.99 % | 77.94 % | 78.34 % (+4.90, 5) |
+
+Every cell is better than `base` in all 5 seeds.
+
+* **The ranking improves a little with each step:** AUC 0.829 → 0.840.
+* **The right decisions follow it only loosely.** For one model the threshold
+  rules differ by up to 1.6 points, and no rule is best for every model.
+  Averaged over the 14 models, `rate` is best (77.12 %, against 76.87 % for
+  `tuned` and 76.65 % for `calibrated`), and it beats `calibrated` for 12 of
+  them. That fits a model trained on other roads: the Frenetic collections fail
+  less often than ours (26 % against 35 %), and `rate` corrects for that.
+* **The rest is not in the threshold.** Even the one threshold with the most
+  right decisions on all 866 roads at once, which no rule can know, gives these
+  models 76.6–78.8 % (78.75 % for the two best). With 34.5 % failing tests, 80 %
+  right decisions needs an AUC of about 0.865 (binormal model: 0.840 gives
+  78.1 %, 0.865 gives 80.1 %).
+* A gradient boosting speed model, better than the splines in Path 7, is
+  worse here.
+* We picked the best of about 45 pairs of model and rule on the same folds, so
+  the best numbers are a little optimistic: expect about 78 % on new roads of
+  this kind.
+
+### Can it ship?
+
+* **No scikit-learn at prediction time.** A numpy function of about 20 lines
+  walks the exported trees (input, threshold, children, leaf values, and the
+  side for a missing input). On a test model it reproduced scikit-learn's
+  `predict_proba` exactly (largest difference 0.0). The 8 models of `mixed`
+  have at most about 240,000 tree nodes: about 10 MB of arrays in the image.
+* **Answer time is the cost.** Walking all trees at once in numpy, one road
+  (197 points) takes about 7 ms for one model of 200 trees with 63 leaves, 42
+  ms for the 4 models of `ensemble` and about 85 ms for the 8 of `mixed`
+  (synthetic trees of the same sizes, this laptop), on top of the inputs.
+  `speed_hazard` answers in 1.3–1.8 ms, and time to minimize is one of the
+  three criteria.
+* **Without `Initialize`**, a built-in threshold (the rule applied to all of
+  `campaign_11_frenetic`) gives sensible answers; with it, the rule runs on the
+  competition's tests. Both fit the rules summary: everything inside the
+  image, and `Minimize` may come without `Initialize`.
+* **Team decisions:**
+  1. SensoDat and the upstream repository are GPL-3.0. Can a model trained on
+     SensoDat ship in our image, and under which licence?
+  2. [competition-rules.md](../docs/competition-rules.md) says nothing about
+     models trained on other data; we do not guess what the organizers allow.
+  3. Frenetic roads only (the best on Frenetic roads) or all collections
+     (AUC 0.826 instead of 0.829 here, maybe more robust to other generators)?
+
+### Decision
+
+`speed_hazard` stays the default for now. The candidate is a gradient
+boosting hazard model pre-trained on the Frenetic collections: every variant of
+Results 3 and 4 that never sees our roads passes our rule, by 1.4 to 5.1
+points. The best is about 78.5 % right decisions, 5 points above
+`speed_hazard`, but not the 80 % we aimed for. Before shipping: the three team
+decisions above, the numpy tree evaluator with tests, and one choice of model
+and threshold rule, made once. `mixed` with `rate` has the best AUC (0.840) and
+the rules disagree least on it, but its answers take about 85 ms; one model of
+63 leaves has AUC 0.837 and answers in about 7 ms. The probe below tried one
+more input.
+
+### Reproduce
+
+```bash
+uv run python experiments/path4_more_data.py --part fetch      # once: about 15 minutes, 12.9 GB
+uv run python experiments/path4_more_data.py --part overlap    # about 4 minutes
+uv run python experiments/path4_more_data.py --part transfer   # Result 2, about 5 minutes
+uv run python experiments/path4_more_data.py --part cv         # Result 1, about 30 minutes
+uv run --with scikit-learn python experiments/path4_more_data.py --part boost   # Result 3, about 10 minutes
+# Result 4, one line of the table per run. Add --context for the "+ context" lines,
+# and --speed-model hgb --speed-roads 8502 for the gradient boosting speed model:
+uv run --with scikit-learn python experiments/path4_more_data.py --part boost \
+  --variants "boost frenetic,boost frenetic tuned,boost frenetic rate" \
+  --boost max_leaf_nodes=63,min_samples_leaf=100
+uv run --with scikit-learn python experiments/path4_more_data.py --part boost \
+  --variants "ensemble frenetic,ensemble frenetic tuned,ensemble frenetic rate"
+uv run --with scikit-learn python experiments/path4_more_data.py --part boost --context \
+  --suffix mixed --variants "mixed frenetic,mixed frenetic tuned,mixed frenetic rate"
+```
+
+## Path 2 probe: the car's margin to the lane edge, learned from Path 4's roads
+
+Script: [`path2_margins.py`](path2_margins.py). Outcome: not shipped; Path 2
+stops here.
+
+**The question.** The hazard model learns from one label per road, its first
+exit, but every trajectory also shows how close the car came to leaving the
+lane everywhere else. Path 1 found that the car's *average* lateral offset
+adds nothing; Path 2 is about the extremes, the smallest margin to the lane
+edge. On 866 roads there was too little data to learn it; the 18,168 roads of
+the Frenetic collections are many more. Does a predicted margin help the
+pre-trained hazard models of Path 4?
+
+### What the probe does
+
+1. **The target**, from every trajectory up to its first exit: at each road
+   point, the car's smallest margin to the lane edges over the next 10 road
+   points. The margin of a car position is the distance of its centre to the
+   nearer edge of the lane (the centre line or the road edge, 5 m apart).
+2. **A gradient boosting regression** learns it from the inputs of Path 4's
+   `+ context` models, on the Frenetic roads' hazard rows. The roads are in 5
+   groups, and each road gets the prediction of the model fitted without its
+   group, so the hazard model trains on margins as good as those of new roads.
+   Our roads get the mean of the 5 models.
+3. **Three more hazard inputs:** the predicted margin at the point, and its
+   smallest value over the next 10 and the last 10 points.
+4. Path 4's pre-trained models, without and with those inputs, on the same
+   rows: one model (63 leaves, 100 rows per leaf, + context) and `mixed`.
+
+### Result
+
+* The margin is far more predictable than the average offset of Path 1: R²
+  0.733 on held-out roads (5 groups, 0.732 to 0.736). The road's smallest
+  predicted margin alone ranks our roads with AUC 0.757, almost as well as
+  `speed_hazard` (0.766). Path 1's peak of the predicted drift had 0.54.
+* As hazard inputs, mean of 5 seeds; in brackets the paired difference from
+  the same model without margins:
+
+  | Hazard model | AUC | `calibrated` | `tuned` | `rate` |
+  |---|---|---|---|---|
+  | one model | 0.8326 | 76.95 % | 76.88 % | 77.00 % |
+  | one model + margins | 0.8344 | 77.64 % (+0.69, 5) | 77.14 % (+0.25, 4) | 77.48 % (+0.48, 5) |
+  | `mixed` | 0.8404 | 77.99 % | 77.94 % | 78.34 % |
+  | `mixed` + margins | 0.8343 | 77.78 % (−0.21, 1) | 77.14 % (−0.81, 1) | 77.44 % (−0.90, 0) |
+
+* **One model gains a little** (AUC +0.002; more right decisions in 5 of 5
+  seeds with two of the three rules), **the ensemble loses** (AUC −0.006, worse
+  in at least 4 of 5 seeds with every rule). A likely reason, not tested: the
+  members now differ less. The margin is learned from the road context, so the
+  four members without the context get much of it back through the margin.
+* The roadmap's bar for going on was +0.01 AUC. The best model gets −0.006.
+
+### Decision
+
+Stop Path 2. The extremes of the drift are learnable with enough roads, but
+they rank failures about as well as the hazard model already does, so they add
+almost nothing to it.
+
+### Reproduce
+
+```bash
+uv run --with scikit-learn python experiments/path2_margins.py   # about 20 minutes
+```
