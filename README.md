@@ -160,18 +160,19 @@ threshold 0.5), measured with `make eval-local`:
 | `random_point` | 34.5 % | 61 points | 866 (299) | 0.2 % | 0.000 s | 0.001 ms |
 | `max_curvature` | 43.1 % | 21 points | 718 (262) | 13.3 % | about 3 s | 0.03 ms |
 | `curve_danger` | 71.6 % | 10 points | 159 (106) | 60.0 % | about 5 s | 0.7 ms |
-| `speed_hazard` | **72.7 %** | **6.5 points** | 209 (136) | 58.3 % | about 7 s | 1.7 ms |
+| `speed_hazard` | **74.0 %** | **7 points** | 194 (134) | 59.8 % | about 7 s | 1.7 ms |
 
 These are seed 42. Over 5 seeds (see
-[experiments/README.md](experiments/README.md)), `speed_hazard` makes 72.9 %
-right decisions and `curve_danger` 71.5 %; their median distances are 6.5 to 7
+[experiments/README.md](experiments/README.md)), `speed_hazard` makes 73.4 %
+right decisions and `curve_danger` 71.5 %; their median distances are 6 to 7
 and 9 to 10 points in every seed. The official evaluator, which trains and
-tests on the same 866 tests, gives `speed_hazard` 75.4 %. Timings vary from day
+tests on the same 866 tests, gives `speed_hazard` 75.1 %; with a threshold
+tuned on those same tests it gave 75.4 % (see lesson 7). Timings vary from day
 to day on the same laptop: measured in one process, the road-start check
 (lesson 6) adds about 0.1 ms per answer to `curve_danger` and 0.3 ms to
 `speed_hazard`.
 
-Six lessons for the next strategy:
+Seven lessons for the next strategy:
 1. **Two thirds of the tests pass**, so answering `-1` everywhere already makes
    65.5 % right decisions. Predict a failure only where it is the likelier
    outcome.
@@ -196,6 +197,12 @@ Six lessons for the next strategy:
    start, that buffer leaves out the start of the lane, and the car is out of
    bounds before it moves. `road_start.py` checks this exactly; it gets 5
    failures right that no model of the car would.
+7. **Do not tune the decision threshold on the training roads.** A threshold
+   tuned for the most right decisions there counts only the few roads near
+   it, so it fits their noise. `speed_hazard` predicts a failure where its
+   training roads fail half of the time, from a calibration on all of them:
+   about 0.50 at OOB threshold 0.5, 0.40 at 0.25, where its probabilities are
+   too low. That makes 0.5 more right decisions per 100 unseen tests.
 
 ## Project structure
 

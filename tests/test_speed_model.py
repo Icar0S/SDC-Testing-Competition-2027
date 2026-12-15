@@ -17,14 +17,19 @@ from sdc_minimizer.speed_model import (
 )
 
 
+def shape(road):
+    return menger_curvature(road.points, 3), cumulative_length(road.points)
+
+
 def context(road):
-    return road_context(menger_curvature(road.points, 3), cumulative_length(road.points))
+    return road_context(*shape(road))
 
 
-def fit_speed_model(roads):
+def fit_speed_model(roads, physics=True):
     samples = [speed_samples(r.points, driven_trajectory(r).points, None) for r in roads]
-    model = SpeedModel()
-    return model, model.fit([context(r) for r in roads], samples)
+    model = SpeedModel(physics=physics)
+    kappas, lengths = zip(*(shape(r) for r in roads), strict=True)
+    return model, model.fit(kappas, lengths, samples)
 
 
 def training_roads():
@@ -76,10 +81,14 @@ def test_speed_samples_stop_at_the_first_oob():
     assert len(speed_samples(road.points, traj, 0).speed) == 0  # left the lane at once
 
 
-def test_speed_model_learns_that_the_car_slows_down_in_curves():
-    model, fitted = fit_speed_model(training_roads())
+@pytest.mark.parametrize("physics", [True, False])
+def test_speed_model_learns_that_the_car_slows_down_in_curves(physics):
+    model, fitted = fit_speed_model(training_roads(), physics)
     assert fitted and model.is_fitted
-    speed = model.predict(context(turning_road(n_straight=40, radius=10.0, angle_deg=90.0)))
+    assert (model.physics is not None) == physics
+    road = turning_road(n_straight=40, radius=10.0, angle_deg=90.0)
+    assert model.inputs(*shape(road)).shape == (len(road), 19 if physics else 18)
+    speed = model.predict(*shape(road))
     assert speed[5:30].mean() > 0.9  # straight: one metre per sample
     assert speed[45:50].mean() < 0.7  # arc: half a metre per sample
 
@@ -87,5 +96,6 @@ def test_speed_model_learns_that_the_car_slows_down_in_curves():
 def test_speed_model_needs_enough_samples():
     model, fitted = fit_speed_model(training_roads()[:1])
     assert not fitted and not model.is_fitted
+    assert model.physics is None
     with pytest.raises(RuntimeError):
-        model.predict(np.zeros((3, 18)))
+        model.predict(np.zeros(3), np.arange(3.0))

@@ -58,6 +58,7 @@ sequenceDiagram
 | `geometry.py` | Lane polygon, OOB fraction, official ground-truth rule, curvature | no |
 | `strategies/` | `Strategy` base class, registry, and the strategies themselves | no |
 | `speed_model.py` | A numpy model of the car's speed along a road, learned from the `Initialize` trajectories (used by `speed_hazard`) | no |
+| `physics_profile.py` | A physics speed profile of a road (a speed limit from the curvature, acceleration, braking), an optional input of the speed model, off by default | no |
 | `road_start.py` | The road start: whether the car starts outside the evaluator's lane polygon, and whether the road passes just behind its start (used by `curve_danger` and `speed_hazard`) | no |
 | `samples.py` | Synthetic roads with known answers (tests, self-check, docs) | no |
 | `selfcheck.py` | gRPC client that checks a running tool without any dataset | **yes** |

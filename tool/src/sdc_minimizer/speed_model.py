@@ -12,8 +12,13 @@ That distance (metres per trajectory sample) is what we call the speed.
 
 The model is a :class:`SplineRidge`: an additive model of linear splines on the
 road's curvature around the point. It uses numpy only and fits in one linear
-solve. On unseen SensoDat roads it explains 82 % of the speed variance;
-scikit-learn gradient boosting reaches 85 % (``experiments/path1_hazard_inputs.py``).
+solve. On unseen SensoDat roads it explains 82 % of the speed variance.
+
+Optionally (``SpeedModel(physics=True)``), the splines also get the speed of a
+physics profile of the road (:mod:`sdc_minimizer.physics_profile`). That
+explains 85 %, as much as scikit-learn gradient boosting, and ranks the roads a
+little better, but it does not make more right pass/fail decisions, so it is
+off by default (``experiments/path7_physics_speed.py``).
 """
 
 from __future__ import annotations
@@ -26,6 +31,7 @@ from numpy.lib.stride_tricks import sliding_window_view
 from numpy.typing import NDArray
 
 from sdc_minimizer.domain import Points
+from sdc_minimizer.physics_profile import SENSODAT_PROFILE, PhysicsProfile
 
 #: Road-point windows, relative to the point, that describe the road around it:
 #: three ahead (near, middle, far) and two behind.
@@ -184,12 +190,21 @@ def speed_samples(road: Points, trajectory: Points, first_oob: int | None) -> Sp
 
 
 class SpeedModel:
-    """Predict the car's speed at every point of a road, from the road's shape."""
+    """Predict the car's speed at every point of a road, from the road's shape.
+
+    Args:
+        physics: Whether the splines also get the physics profile's speed as an
+            input (see :mod:`sdc_minimizer.physics_profile`). Off by default.
+    """
 
     #: With fewer samples than this the model stays unfitted.
     MIN_SAMPLES = 500
+    #: Profile evaluations allowed to refit the physics profile in :meth:`fit`.
+    PHYSICS_EVALUATIONS = 100
 
-    def __init__(self) -> None:
+    def __init__(self, physics: bool = False) -> None:
+        self.use_physics = physics
+        self.physics: PhysicsProfile | None = None
         self.model: SplineRidge | None = None
 
     @property
@@ -197,23 +212,58 @@ class SpeedModel:
         """Whether :meth:`predict` is available."""
         return self.model is not None
 
-    def fit(self, contexts: Sequence[NDArray[np.float64]], samples: Sequence[SpeedSamples]) -> bool:
+    def fit(
+        self,
+        kappas: Sequence[NDArray[np.float64]],
+        lengths: Sequence[NDArray[np.float64]],
+        samples: Sequence[SpeedSamples],
+    ) -> bool:
         """Fit the model; return whether there were enough samples.
 
         Args:
-            contexts: :func:`road_context` of each training road.
+            kappas: Signed curvature at every point of each training road (1/m).
+            lengths: Distance of every point from the start of its road (m).
             samples: :func:`speed_samples` of each training road, in the same order.
         """
-        self.model = None
+        self.model, self.physics = None, None
         if sum(len(s.speed) for s in samples) < self.MIN_SAMPLES:
             return False
-        x = np.vstack([c[s.at] for c, s in zip(contexts, samples, strict=True)])
-        y = np.concatenate([s.speed for s in samples])
+        if self.use_physics:
+            self.physics = self.fit_physics(kappas, lengths, samples)
+        roads = zip(kappas, lengths, samples, strict=True)
+        x = np.vstack([self.inputs(kappa, s)[sample.at] for kappa, s, sample in roads])
+        y = np.concatenate([sample.speed for sample in samples])
         self.model = SplineRidge().fit(x, y)
         return True
 
-    def predict(self, context: NDArray[np.float64]) -> NDArray[np.float64]:
-        """Return the predicted speed at every point of a road, from its :func:`road_context`."""
+    def fit_physics(
+        self,
+        kappas: Sequence[NDArray[np.float64]],
+        lengths: Sequence[NDArray[np.float64]],
+        samples: Sequence[SpeedSamples],
+    ) -> PhysicsProfile:
+        """Return the physics profile refitted to the samples, from the SensoDat values."""
+        return SENSODAT_PROFILE.fitted(
+            kappas, lengths, [(s.at, s.speed) for s in samples], self.PHYSICS_EVALUATIONS
+        )
+
+    def inputs(self, kappa: NDArray[np.float64], s: NDArray[np.float64]) -> NDArray[np.float64]:
+        """Return the spline model's inputs at every road point: one row per point.
+
+        They are :func:`road_context` and, if the physics profile is fitted, its speed.
+        """
+        context = road_context(kappa, s)
+        if self.physics is None:
+            return context
+        return np.column_stack([context, self.physics.speed(kappa, s)])
+
+    def predict(self, kappa: NDArray[np.float64], s: NDArray[np.float64]) -> NDArray[np.float64]:
+        """Return the predicted speed at every point of a road.
+
+        Args:
+            kappa: Signed curvature at every point (1/m).
+            s: Distance of every point from the start of the road (m).
+        """
         if self.model is None:
             raise RuntimeError("SpeedModel.predict called before a successful fit")
-        return self.model.predict(context)
+        return self.model.predict(self.inputs(kappa, s))

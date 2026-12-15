@@ -431,7 +431,7 @@ class CurveDanger(Strategy):
                 for f in all_features
             ]
         )
-        self.decision_threshold = _best_threshold(p_fail, np.array(labels) != NO_OOB)
+        self.decision_threshold = self.choose_threshold(p_fail, np.array(labels) != NO_OOB)
         logger.info(
             "%s: fitted on %d tests (%d failing, %d inputs per point); "
             "predict an OOB when P(fail) >= %.3f",
@@ -441,6 +441,17 @@ class CurveDanger(Strategy):
             len(self.mean),
             self.decision_threshold,
         )
+
+    def choose_threshold(self, p_fail: NDArray[np.float64], failing: NDArray[np.bool_]) -> float:
+        """Return the P(fail) at which ``predict`` starts to predict a failure.
+
+        curve_danger tunes it for the most right decisions on the training roads.
+
+        Args:
+            p_fail: The fitted model's P(fail) of every training road.
+            failing: Whether each training road failed.
+        """
+        return _best_threshold(p_fail, failing)
 
     def predict(self, road: Road) -> int:
         """Return the median first-OOB index if a failure is likely enough, else ``-1``.
@@ -473,6 +484,26 @@ def _best_threshold(p_fail: NDArray[np.float64], failing: NDArray[np.bool_]) -> 
     if best == 0:
         return float("inf")
     return float(p_fail[order][best - 1])
+
+
+def calibrated_threshold(p_fail: NDArray[np.float64], failing: NDArray[np.bool_]) -> float:
+    """Return the ``P(fail)`` at which the roads fail half of the time.
+
+    A logistic calibration of the roads' outcomes, ``P(the road fails) =
+    sigmoid(a + b * logit(p_fail))``, reaches 0.5 where ``logit(p_fail) = -a / b``.
+    With honest probabilities that is 0.5. :func:`_best_threshold` only counts
+    the roads near the threshold; this uses every road, so it moves less from
+    one training set to the next. Without both outcomes, or when ``p_fail``
+    does not rank the roads, it falls back to :func:`_best_threshold`.
+    """
+    if failing.all() or not failing.any():
+        return _best_threshold(p_fail, failing)
+    p = np.clip(p_fail, 1e-6, 1.0 - 1e-6)
+    z = np.log(p / (1.0 - p))
+    a, b = fit_logistic(np.column_stack([np.ones_like(z), z]), failing.astype(np.float64))
+    if not b > 0:
+        return _best_threshold(p_fail, failing)
+    return float(_sigmoid(np.array(-a / b)))
 
 
 def _print_fallback() -> None:  # pragma: no cover - maintenance helper

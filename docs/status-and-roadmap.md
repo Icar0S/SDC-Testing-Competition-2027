@@ -3,35 +3,42 @@
 *Em português: [status-and-roadmap.pt-BR.md](status-and-roadmap.pt-BR.md). Both
 versions say the same thing; update them together.*
 
-*Last updated: 2026-12-14, after Path 6 (failures at the road start) and with
-`speed_hazard` as the image default (branch `feat/hazard-inputs`). Unless
-stated otherwise, numbers are on SensoDat `campaign_11_frenetic` with the
-default OOB threshold 0.5.*
+*Last updated: 2026-12-14, after Path 7 (a physics speed profile, not shipped)
+and the first step of Path 5 (the pass/fail threshold), on branch
+`feat/physics-speed`. Unless stated otherwise, numbers are on SensoDat
+`campaign_11_frenetic` with the default OOB threshold 0.5.*
 
 This page answers three questions: what we are building, where we stand, and
 which next steps can bring us closest to the best possible tool.
 
 ## In short
 
-* **Now:** `speed_hazard` makes **72.9 %** right pass/fail decisions (always
-  `-1`: 65.5 %). On the failures it finds, its answer is a median of **7 road
-  points** from the true one. It is the Docker image's default now, and the
-  official evaluator gives it **75.4 %**.
-* **Done on 14 Dec:** the image default (it was `max_curvature`, 43.1 %), and
-  Path 6: a check for cars that start outside the evaluator's lane, and an
-  input for roads that pass just behind their start. +0.85 points of right
-  decisions; failing tests answered within ±10 points: 28.2 % → 32.6 %.
-* **The gap is the pass/fail decision.** Of the 235 wrong decisions per 866
-  tests, 160 are failures we miss. A third of those look safe to the model
+* **Now:** `speed_hazard` makes **73.4 %** right pass/fail decisions (always
+  `-1`: 65.5 %). On the failures it finds, its answer is a median of **6.6
+  road points** from the true one. It is the Docker image's default.
+* **Done on 14 Dec:**
+  * the image default (it was `max_curvature`, 43.1 %), and Path 6, the road
+    start: +0.85 points of right decisions;
+  * Path 7, a physics speed profile in the speed model: the speed model is now
+    as accurate as gradient boosting, and the AUC goes up in every seed, but
+    the right decisions do not. Not shipped; the code stays, off by default;
+  * the first step of Path 5, the pass/fail threshold: `speed_hazard` now
+    predicts a failure where its training roads fail half of the time (a
+    calibration), instead of tuning the threshold for the most right
+    decisions on them. +0.53 points of right decisions at OOB threshold 0.5,
+    +0.32 at 0.25, better in 4 of 5 seeds each. The official evaluator, which
+    scores the training roads, gives 75.1 % instead of 75.4 %.
+* **The gap is still the pass/fail decision.** Of the 230 wrong decisions per
+  866 tests, 163 are failures we miss. A third of those look safe to the model
   (P(fail) below 0.25).
 * **Best next steps, in order** (details in [section 4](#4-next-steps)):
-  1. add a physics speed profile to the speed model (1–2 days: as accurate as
-     gradient boosting, without its dependency);
-  2. more training data, if SensoDat has collections with the same settings
+  1. more training data, if SensoDat has collections with the same settings
      (the AUC still grows by about 0.015 each time the data doubles);
-  3. a more stable decision threshold, and the other robustness checks, before
-     the freeze. Path 6 showed the cost again: refitting the model flips up
-     to 35 borderline decisions per seed.
+  2. decide on a gradient boosting speed model: +0.5 points of right
+     decisions, but fewer failing tests within ±10, and scikit-learn in the
+     image;
+  3. the rest of Path 5 before the freeze: bagging, for stabler decisions,
+     and the built-in model.
 * **Demoted:** Path 2 (drift extremes). Its cheapest version failed, so it is
   now a one-day probe after the steps above.
 
@@ -109,7 +116,7 @@ the data allows (section 3).
 |---|---|---|
 | Time to initialize | `speed_hazard`: about 6 s to receive and fit 866 tests (official evaluator run) | **Fine.** Not where the competition is decided now. Keep it under about 10 s. |
 | Time to minimize | `speed_hazard`: 1.5 to 1.8 ms per road in the tool, depending on the day (`curve_danger`: 0.4 to 0.7 ms); Path 6 added 0.3 ms. About 8 ms with the evaluator, MongoDB and Docker. | **Fine.** Above our 1 ms aim, but the evaluator's own round trip dominates. |
-| Accuracy | `speed_hazard`: **72.9 %** right pass/fail decisions over 5 seeds (65.5 % for always `-1`, 71.5 % for `curve_danger`); **7 road points** median distance on the failures found (10 for `curve_danger`) | **This is still the work.** Paths 1 and 6 cut the distance to our target; pass/fail decisions are the gap now. |
+| Accuracy | `speed_hazard`: **73.4 %** right pass/fail decisions over 5 seeds (65.5 % for always `-1`, 71.5 % for `curve_danger`); **6.6 road points** median distance on the failures found (9.8 for `curve_danger`) | **This is still the work.** Paths 1 and 6 cut the distance to our target; pass/fail decisions are the gap now. |
 
 ### What is built
 
@@ -143,12 +150,11 @@ them failing:
 | `random_point` | random index | 34.5 % | 61 points | 866 (299) | 0.2 % |
 | `max_curvature` | sharpest turn, if sharp enough | 43.1 % | 21 points | 718 (262) | 13.3 % |
 | `curve_danger` | per-point hazard model on curve shape, after a road-start check | 71.6 % | 10 points | 159 (106) | 60.0 % |
-| **`speed_hazard`** | `curve_danger` + curvature dynamics + the car's predicted speed into each curve + roads that pass just behind their start | **72.7 %** | **6.5 points** | 209 (136) | 58.3 % |
+| **`speed_hazard`** | `curve_danger` + curvature dynamics + the car's predicted speed into each curve + roads that pass just behind their start; a calibrated threshold | **74.0 %** | **7 points** | 194 (134) | 59.8 % |
 
-These are seed 42. Over 5 seeds, `speed_hazard` makes 72.9 % right decisions
-against 71.5 % for `curve_danger`, and its median distance is 6.5 to 7 points
-in every seed. Before Path 6, seed 42 was a lucky seed (73.1 % against a mean
-of 72.1 %); now it is a little below the mean.
+These are seed 42. Over 5 seeds, `speed_hazard` makes 73.4 % right decisions
+against 71.5 % for `curve_danger`, and its median distance is 6 to 7 points in
+every seed. Seed 42 is a little above the mean (74.0 % against 73.4 %).
 
 The official evaluator trains and tests on the same 866 tests, so its numbers
 are slightly optimistic:
@@ -156,9 +162,11 @@ are slightly optimistic:
 | Official evaluator | Right decisions | Median distance | Failures predicted (real) |
 |---|---|---|---|
 | `curve_danger` | 72.7 % | 10 points | 157 (110) |
-| `speed_hazard` | **75.4 %** | **6 points** | 186 (136) |
+| `speed_hazard` | **75.1 %** | **6 points** | 201 (142) |
 
-Before Path 6 they made 72.2 % and 74.2 %.
+With the tuned threshold, before Path 5, `speed_hazard` made 75.4 % here; the
+tuned threshold is the best possible on the roads it was tuned on. Before
+Path 6 they made 72.2 % and 74.2 %.
 
 **How `curve_danger` works:**
 1. It splits the road into curves (radius below 60 m).
@@ -188,8 +196,13 @@ Before Path 6 they made 72.2 % and 74.2 %.
 3. Path 6 adds input R at road point 0: 1 when a later part of the road
    passes within 5 m of the point 5 m behind the start, where the car
    sometimes rolls back off the start.
-4. Everything else is `curve_danger`. Without `Initialize`, it *is*
-   `curve_danger` with the built-in model.
+4. Path 5 changes the threshold. `speed_hazard` predicts a failure where the
+   training roads fail half of the time: a logistic calibration of their
+   outcomes on their P(fail) gives about 0.50 at OOB threshold 0.5 and 0.40
+   at 0.25. A threshold tuned for the most right decisions counts only the
+   few roads near it and moves more from one training set to the next.
+5. Everything else is `curve_danger`. Without `Initialize`, it *is*
+   `curve_danger` with the built-in model, tuned threshold included.
 
 > **The image default** since 14 December (`SDC_STRATEGY=speed_hazard` in
 > `tool/Dockerfile`).
@@ -213,7 +226,8 @@ Before Path 6 they made 72.2 % and 74.2 %.
 | 13 | **No two roads are alike.** For every road, the closest other road differs in curvature by about 0.02 1/m or more somewhere (median 0.037 1/m). So SensoDat cannot measure the simulator's own randomness. | probe: `twins` |
 | 14 | **The model still learns from more data.** With 173, 346, 520 and 693 training roads, the AUC is 0.722, 0.739, 0.748 and 0.753: about +0.015 each time the data doubles. | probe: `learning-curve` |
 | 15 | **Near misses are a different event.** P(fail) learned from the labels at threshold 0.25 or 0.1 ranks the 0.5 failures worse than the 0.5 labels do (AUC 0.65 and 0.58, against 0.75). | probe: `near-miss` |
-| 16 | A simple physics speed profile (a curvature speed limit, braking before curves, acceleration after them) is weak alone (R² 0.31), but as one more input it lifts the numpy speed model from 0.816 to 0.842, close to gradient boosting (0.847). | probe: `physics-speed` |
+| 16 | A physics speed profile (a speed limit from the curvature, acceleration from rest, braking before curves), properly fitted, explains 80 % of the speed variance alone. As one more input it lifts the numpy speed model from 0.817 to 0.848, as high as gradient boosting (0.846), and the AUC by 0.007 in every seed, but not the right decisions. Gradient boosting, with the same R², does make more. | Path 7 |
+| 17 | **A threshold tuned on the training roads fits their noise.** For `speed_hazard` it moves from 0.44 to 0.55 between folds; a calibration on all training roads stays within 0.003 of 0.5 and makes 0.5 more right decisions per 100 tests. At OOB threshold 0.25, P(fail) is too low in the middle (roads at 0.40–0.55 fail 56–69 % of the time): a fixed 0.5 loses 0.8 points there, the calibration moves to about 0.40 and gains 0.3. `curve_danger`'s probabilities are shaped differently; its tuned threshold stays. | Path 5 |
 
 The probes are in
 [`experiments/next_steps_probes.py`](../experiments/next_steps_probes.py), with
@@ -232,15 +246,16 @@ their results in [experiments/README.md](../experiments/README.md).
 * It lives in MongoDB (`make sensodat-up`) and in a 4 MB local cache file used
   by every evaluation command.
 
-#### Automated checks: 144 unit tests (`make test`, about 15 s)
+#### Automated checks: 157 unit tests (`make test`, about 15 s)
 
 | File | Tests | What it protects |
 |---|---|---|
 | `test_geometry.py` | 8 | the lane is on the right; OOB fraction and threshold (strictly greater than); nearest-point ties; curvature sign and value |
 | `test_ground_truth.py` | 10 | the label rules: in-lane car passes, known exit point, left and right exits, first OOB only, the road-start case, gradual drift at 0.5 and 0.25, valid labels on SensoDat |
 | `test_server.py` | 39 | the gRPC contract for every strategy: `Name`, `Minimize` without `Initialize`, empty streams and roads, a failing `fit` (answers `ok=false`, keeps serving), a failing `predict` (answers `-1`), out-of-range answers clamped, large messages |
-| `test_strategies.py` | 31 | the registry; every strategy answers a valid index, trained or not; the threshold and median logic of `max_curvature` and `curve_danger`; `speed_hazard` equals `curve_danger` without trajectories and learns from full ones |
-| `test_speed_model.py` | 6 | the spline model bends where a line cannot; window statistics stay on the road; speed samples stop at the first OOB; the model learns that the car slows down in curves |
+| `test_strategies.py` | 32 | the registry; every strategy answers a valid index, trained or not; the threshold and median logic of `max_curvature` and `curve_danger`; the calibrated threshold; `speed_hazard` equals `curve_danger` without trajectories, and learns from full ones with a calibrated threshold |
+| `test_speed_model.py` | 7 | the spline model bends where a line cannot; window statistics stay on the road; speed samples stop at the first OOB; the model learns that the car slows down in curves, with and without the physics profile |
+| `test_physics_profile.py` | 11 | the running minima equal a point-by-point loop; a straight road; braking before a curve within the limits; the smoothing leans backwards; fitting recovers a profile and never gets worse; Nelder–Mead |
 | `test_road_start.py` | 13 | a road that runs back over its start puts the car outside the lane, and the answer equals the official label; the OOB threshold; which roads pass behind their start; strategies answer such roads without training and leave them out of `fit`; `speed_hazard` learns from `Initialize` whether cars roll back there |
 | `test_config_and_cli.py` | 12 | defaults match the competition; environment variables and flags; friendly errors; the in-process self-check |
 | `test_metrics.py` | 7 | every metric on a hand-computed example; edge cases; CSV; parsing the official evaluator's output |
@@ -306,15 +321,15 @@ step to deliver.
 ### What the new probes say about `speed_hazard`'s mistakes
 
 5 seeds × 5 folds, per 866 tests (`next_steps_probes.py --part mistakes`),
-before Path 6. After Path 6 there are 235 wrong decisions (160 missed
-failures, 75 false alarms), and 41 % of the failures found are within ±5
-points.
+before Path 6. After Paths 6 and 5 there are 230 wrong decisions (163 missed
+failures, 67 false alarms; 58 of the misses have P(fail) below 0.25), and
+41 % of the failures found are within ±5 points.
 
 | Question | Answer | What it means |
 |---|---|---|
 | Which mistakes are left? | 242 wrong decisions: **174 missed failures**, 68 false alarms | Most of the gap is failures the model does not see coming. |
 | Are they close calls? | 74 of the 242 are within 0.1 of the threshold. But 60 of the 174 missed failures have P(fail) below 0.25. | A better ranking flips some close calls. A third of the misses need information the inputs do not have yet. |
-| Is the threshold right? | The tuned threshold varies from 0.46 to 0.57 between folds. A fixed 0.5 gives 72.6 % (better in 4 of 5 seeds, not in all). Even the best threshold chosen on the test roads themselves gives only 73.0 %. | The threshold costs at most 0.9 points. Make it more stable (Path 5), but do not expect more. |
+| Is the threshold right? | The tuned threshold varies from 0.46 to 0.57 between folds. A fixed 0.5 gives 72.6 % (better in 4 of 5 seeds, not in all). Even the best threshold chosen on the test roads themselves gives only 73.0 %. | The threshold costs at most 0.9 points. Make it more stable (Path 5), but do not expect more. **Done:** the calibrated threshold got about 0.5 of them (Path 5). |
 | Are the probabilities honest? | Yes, within about 0.05 in most bins. The top bin is overconfident: 0.82 predicted, 0.72 observed. | A fixed 0.5 threshold is a sound default. |
 | How far off are the failures we find? | 14 % within ±2 points, 37 % within ±5, 67 % within ±10, and 17 % more than 20 points off. Answers are early a little more often than late (56 %). | The far misses are mostly the wrong curve. ±2 is about the label's own noise (fact 7). |
 | Would perfect decisions make the distance worse? | Answering every failing road: median distance 10, 54 % within ±10. The missed failures alone: median 12. | The failures we miss are not much harder to locate. |
@@ -322,15 +337,15 @@ points.
 
 ### The best next steps, ranked
 
-Done on 14 Dec: `speed_hazard` as the image default, and Path 6 (details
-below). The rest, ranked by expected gain for the effort, with what we already
-measured:
+Done on 14 Dec: `speed_hazard` as the image default, Path 6, Path 7 (not
+shipped) and the first step of Path 5 (details below). The rest, ranked by
+expected gain for the effort, with what we already measured:
 
 | # | Step | Evidence so far | Expected gain | Effort | Risk |
 |---|---|---|---|---|---|
-| 1 | **Path 7: a physics speed profile in the speed model** | fact 16; a gradient boosting speed model gave +0.9 points of right decisions, in all 5 seeds | +0.5 to +0.9 points of right decisions, numpy only | 1–2 days | low to medium |
-| 2 | **Path 4: more training data** | fact 14: +0.015 AUC each time the data doubles | about +0.01 AUC and +1 point of right decisions, if collections with the same settings exist | 2–3 days, after a half-day settings check | medium |
-| 3 | **Path 5: robustness and a stable threshold** | the threshold costs up to 0.9 points; Path 6's refits flipped 7 to 35 borderline decisions per seed | +0.3 to +0.5 points, and fewer surprises | 1–2 days | low |
+| 1 | **Path 4: more training data** | fact 14: +0.015 AUC each time the data doubles | about +0.01 AUC and +1 point of right decisions, if collections with the same settings exist | 2–3 days, after a half-day settings check | medium |
+| 2 | **A gradient boosting speed model** | Path 7: +0.53 points of right decisions, better in 4 of 5 seeds; 2.3 points fewer failing tests within ±10, worse in all 5 seeds | about +0.5 points of right decisions, at a cost in the distance | half a day; needs scikit-learn in the image (a team decision) | low |
+| 3 | **Path 5, the rest: bagging and the built-in model** | refits flip 7 to 35 borderline decisions per seed (Path 6) | fewer surprises; maybe +0.2 points | 1 day | low |
 | 4 | **Path 2: extremes of the drift** | the average offset adds nothing (fact 11); near misses rank failures worse (fact 15) | unknown | 1-day probe first; 3–5 days if it passes | high |
 | 5 | **Path 3: a "where" model inside the failing curve** | 15 % of found failures are more than 20 points off; 41 % within ±5 | more answers within ±5 | 2–3 days | medium |
 
@@ -347,25 +362,6 @@ measured:
   `-1`.
 
 ### The steps in detail
-
-#### Path 7: a physics speed profile in the speed model (1–2 days)
-
-* **Idea:** compute for every road a classic speed profile, as racing-line
-  tools do. Take a speed limit from the curvature (lateral acceleration). Add
-  braking before curves and acceleration out of them, starting from rest. Give
-  it to the spline speed model as one more input.
-* **Why:** fact 16. With it, the numpy model predicts the speed almost as well
-  as gradient boosting (R² 0.842 against 0.847). Gradient boosting's speed made
-  0.9 more right decisions per 100 tests in all 5 seeds (Path 1), with the same
-  AUC and a median distance of 8 instead of 7 in 3 of the 5 seeds. This gets
-  that accuracy without adding scikit-learn to the image. The profile has
-  physical parameters, so it should also hold up better on roads from other
-  generators.
-* **Measure:** paired 5-seed CV against `speed_hazard`. Keep it if the right
-  decisions go up in at least 4 of 5 seeds and the AUC does not drop.
-* **Start from:** `--part physics-speed`. Its fit is a crude coordinate
-  search; a better optimizer and a longer smoothing window (it hit the
-  15-point limit) should make the profile stronger on its own.
 
 #### Path 4: more training data (2–3 days)
 
@@ -386,25 +382,39 @@ measured:
   training data, never a lookup of roads (see "What we will not do"). Say in
   the paper which collections the tool saw.
 
-#### Path 5: robustness and stability (1–2 days, before the freeze)
+#### A gradient boosting speed model (half a day, a team decision)
 
-* **The decision threshold:** tune it on out-of-fold P(fail) inside
-  `Initialize`, or fix it at 0.5, the right rule for honest probabilities.
-  Measure paired over 5 seeds (fixed 0.5 helped `speed_hazard` in 4 of 5 seeds
-  but hurt `curve_danger`).
+* **Idea:** Path 7's fallback. Predict the speed with scikit-learn's
+  `HistGradientBoostingRegressor` on the splines' 18 inputs, instead of the
+  numpy splines.
+* **Evidence** (Path 7, 5 seeds × 5 folds, with the calibrated threshold):
+  73.97 % right decisions instead of 73.44 % (+0.53 points, better in 4 of 5
+  seeds), with 9 fewer false alarms per seed. But it finds 4 fewer failures
+  per seed, and answers 2.3 points fewer failing tests within ±10 road
+  points (worse in all 5 seeds). With the threshold tuned as before Path 5,
+  the gain was +0.65 points (4 of 5 seeds).
+* **Cost:** scikit-learn (and SciPy) in the image, and a longer `Initialize`.
+  The gain is in the decisions, the cost in the distance: under our reading
+  (the decision first), it is worth it; the team should decide on the
+  dependency.
+* **Measure:** the same paired 5 × 5 run (`path7_physics_speed.py --part
+  hazard --variants splines,hgb`), at OOB thresholds 0.5 and 0.25.
+
+#### Path 5: robustness and stability (first step done; 1 day left)
+
+* **Done: the decision threshold** (details below, in "Path 5's first step").
 * **Bagging:** average the hazards of several models fitted on resampled
   training sets. This gives more stable decisions near the threshold.
-* **Threshold 0.25:** the organizers may use it. Check that the tuned P(fail)
-  threshold and the built-in model still behave (`ARGS="--oob-threshold 0.25"`).
-  At 0.25 the failures sit earlier on the road, and near misses behave
-  differently (fact 15). Path 6 is already checked there: right decisions do
-  not change, and 2.1 points more failing tests are answered within ±10.
+* **Threshold 0.25:** the organizers may use it. The new threshold rule is
+  checked there (+0.32 points); Path 6 too (right decisions do not change, 2.1
+  points more failing tests within ±10). At 0.25 the failures sit earlier on
+  the road, and near misses behave differently (fact 15).
 * **No `Initialize`:** keep the built-in weights current, and regenerate them
   with `uv run python -m sdc_minimizer.strategies.curve_danger` after every
-  model change (done for Path 6). `speed_hazard` has no built-in speed model:
-  without `Initialize` it answers with `curve_danger`'s built-in model. The
-  road-start check needs no `Initialize`; input R does. Path 7 should get a
-  built-in default.
+  model change (done for Path 6; Path 5 did not change `curve_danger`).
+  `speed_hazard` has no built-in speed model: without `Initialize` it answers
+  with `curve_danger`'s built-in model and its tuned threshold (0.537). The
+  road-start check needs no `Initialize`; input R does.
 
 #### Path 2: model the extremes of the drift, not the average (now a probe)
 
@@ -434,6 +444,45 @@ measured:
   off, usually in the wrong curve. A stated tolerance of a few points would
   make this matter.
 * **Measure:** within ±5 and ±10 on found failures, and the median distance.
+
+#### Path 5's first step: the pass/fail threshold (done)
+
+* **Result** (5 seeds × 5 folds; tables in
+  [experiments/README.md](../experiments/README.md#path-5-first-step-the-passfail-threshold)):
+  `speed_hazard` now predicts a failure where its training roads fail half of
+  the time, from a logistic calibration of their outcomes on their P(fail).
+  +0.53 points of right decisions at OOB threshold 0.5 (72.91 % → 73.44 %)
+  and +0.32 at 0.25 (81.36 % → 81.69 %), better in 4 of 5 seeds each, with 8
+  fewer false alarms per seed at 0.5. Failing tests within ±10: −0.3 points
+  at 0.5, +0.1 at 0.25.
+* **What else we tried:** a fixed 0.5 gains as much at 0.5 but loses 0.8
+  points at 0.25, where P(fail) is too low. Tuning on out-of-fold P(fail)
+  gains nothing, and needs 5 more fits. For `curve_danger` every new rule
+  loses at 0.5, so it keeps its tuned threshold.
+* **Caveats:** we chose the calibration among four rules, after a first run.
+  At OOB threshold 0.5 it answers almost like the fixed 0.5 we planned
+  beforehand. The official evaluator scores the training roads, so there the
+  tuned threshold wins by construction: 75.1 % instead of 75.4 %.
+* **Cost:** one logistic fit with two parameters in `Initialize`, about
+  0.3 ms.
+
+#### Path 7: a physics speed profile in the speed model (done: not shipped)
+
+* **Result** (5 seeds × 5 folds; tables in
+  [experiments/README.md](../experiments/README.md#path-7-a-physics-speed-profile-in-the-speed-model)):
+  the profile makes the numpy speed model as accurate as gradient boosting
+  (R² 0.817 → 0.848; gradient boosting 0.846), and the AUC goes up by 0.007
+  in all 5 seeds. The right decisions do not go up: −0.07 points, better in 3
+  of 5 seeds, with the threshold tuned as before Path 5 (7 more failures found
+  per seed, with 8 more false alarms); −0.05 points, better in 2 of 5 seeds,
+  with the calibrated threshold.
+* **Decision:** not shipped, because the rule we fixed beforehand (right
+  decisions up in at least 4 of 5 seeds) fails. `physics_profile.py` stays,
+  tested, behind `SpeedModel(physics=True)`.
+* **What we learned:** properly fitted, the profile alone explains 80 % of the
+  speed variance (the probe's crude search: 31 %). The speed R² does not
+  predict the gain in decisions: gradient boosting has the same R² and makes
+  more right decisions (step 2 above).
 
 #### Path 6: failures at the road start (done)
 
@@ -478,8 +527,8 @@ measured:
   0.25 too: +0.5 points, median distance 13 → 9.4.
 * **What worked:** the predicted speed and cornering demand (S), the entry
   speed against the curve radius (E), and how fast the curvature changes (C).
-* **Follow-up:** Path 7 is the numpy route to what the gradient boosting speed
-  model gave. Gradient boosting stays the fallback if Path 7 falls short.
+* **Follow-up:** Path 7 tried the numpy route to what the gradient boosting
+  speed model gave, and fell short (see Path 7 above).
 
 ### What we already tried (do not repeat)
 
@@ -496,6 +545,9 @@ All of these were cross-validated on SensoDat:
 | Path 1: cross-fitting the speed inputs of the training roads | Not needed: in-sample inputs give the same result, with five fewer fits in `Initialize`. |
 | Near misses: P(fail) learned from labels at OOB threshold 0.25 or 0.1, alone or added to the 0.5 score | **Worse:** AUC 0.65 and 0.58 alone; 0.71 added to the 0.5 score, against 0.75 for the 0.5 score alone. |
 | Path 6: an input for roads that come back within 10 m of their start (road points 0–10 against points 40 and later) | **Worse** than the road-start check alone: −0.9 points of right decisions. It raises P(fail) on all 17 such roads, and 9 of them pass. The narrower input R (roads that pass just behind the start) is what shipped. |
+| Path 7: a physics speed profile as one more input of the speed model | Better speed (R² 0.817 → 0.848) and AUC (+0.007, all 5 seeds), but no more right decisions: −0.07 points, better in 3 of 5 seeds. Fitted on the training roads only, or not refitted at all, it gives the same. Kept in the code, off by default. |
+| Path 5: a fixed threshold, P(fail) ≥ 0.5 | +0.60 points at OOB threshold 0.5, but −0.81 at 0.25, where P(fail) is too low. The calibrated threshold that shipped gains at both. For `curve_danger`: −0.90 at 0.5. |
+| Path 5: the threshold tuned on out-of-fold P(fail) (5 more fits in `Initialize`) | No gain: −0.09 points at 0.5, −0.25 at 0.25. Its threshold moves even more than the in-sample one. |
 
 **Lesson:** the per-point hazard structure of `curve_danger` is the right
 backbone. Better per-point inputs paid off when they came from what the car
@@ -508,9 +560,9 @@ not its average, and near misses are not simply small failures.
 | Week | Focus |
 |---|---|
 | 13 Dec | **Done:** Path 1, shipped as `speed_hazard`. Probes for the next steps. |
-| 14–20 Dec | **Done:** `speed_hazard` as the image default; Path 6 (road start). **Next:** Path 7 (physics speed profile). |
-| 21–27 Dec | Path 4: the settings check first, then training with the extra collections if any match. |
-| 28 Dec – 3 Jan | Path 5 (threshold, bagging, 0.25, built-in weights). Path 2 probe (one day): go or stop. |
+| 14–20 Dec | **Done:** `speed_hazard` as the image default; Path 6 (road start); Path 7 (physics speed profile, not shipped); Path 5's first step (the threshold). **Next:** the settings check of Path 4; a decision on gradient boosting. |
+| 21–27 Dec | Path 4: training with the extra collections if any match. Gradient boosting, if the team wants scikit-learn in the image. |
+| 28 Dec – 3 Jan | The rest of Path 5 (bagging, built-in weights). Path 2 probe (one day): go or stop. |
 | 4–10 Jan | Path 3 if time allows. Feature freeze, regenerate built-in weights, final CV and official run. |
 | 11–15 Jan | Submission: final name, pre-built image, offline check, pull request to the competition repository. |
 
@@ -531,10 +583,12 @@ make verify-ground-truth                          # our labels vs the evaluator'
 make test && make lint
 uv run python experiments/path1_hazard_inputs.py --part hazard   # Path 1, about 5 minutes
 uv run python experiments/path6_road_start.py                    # Path 6, about 15 minutes
+uv run --with scikit-learn python experiments/path7_physics_speed.py --part hazard   # Path 7, about 20 minutes
+uv run python experiments/path5_threshold.py --part cv           # Path 5's threshold, about 20 minutes
 uv run python experiments/next_steps_probes.py --part records    # then --part mistakes, road-start, learning-curve, ...
 ```
 
-Paths 1 and 6 and the probes for the next steps are in `experiments/`, with
+Paths 1, 5, 6 and 7 and the probes for the next steps are in `experiments/`, with
 every command and table in [experiments/README.md](../experiments/README.md).
 The older probes behind facts 2–7 and the first rows of "What we already tried"
 (exit point, arc features, road-level boosting, cornering demand, lateral

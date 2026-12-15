@@ -462,3 +462,274 @@ Path 6 alone.
 uv run python experiments/path6_road_start.py                     # about 15 minutes
 uv run python experiments/path6_road_start.py --oob-threshold 0.25 --variants base,rule,rule+behind
 ```
+
+## Path 7: a physics speed profile in the speed model
+
+Script: [`path7_physics_speed.py`](path7_physics_speed.py). Outcome:
+[`physics_profile.py`](../tool/src/sdc_minimizer/physics_profile.py), tested
+but off by default (`SpeedModel(physics=True)` turns it on).
+
+**The question.** `speed_hazard` predicts the car's speed with numpy splines
+(R² 0.82 on unseen roads). Gradient boosting predicts it better (0.85), and in
+Path 1 that made 0.9 more right decisions per 100 tests. The probe above found
+that a physics speed profile, given to the splines as one more input, comes
+close. Does it also make more right decisions, without scikit-learn?
+
+### The profile
+
+Three rules give a speed at every road point from the road's shape alone:
+
+1. **A speed limit from the curvature.** The sideways acceleration,
+   `speed² × curvature`, stays below a limit, and the speed below a top speed.
+   The curvature is smoothed first, much more behind the point (21.6 road
+   points) than ahead of it (3.4): the car is still slow just after a curve.
+2. **Acceleration.** The car starts from rest at road point 0, and `speed²`
+   grows by at most `2 × acceleration` per metre.
+3. **Braking.** Before a curve the car brakes at a limited rate, so that it
+   reaches the curve's limit in time.
+
+Both passes are running minima over the road (`np.minimum.accumulate`, no loop
+over the points). The six parameters are fitted by least squares on the
+speed samples: Nelder–Mead on their logarithms, restarted with a smaller first
+step when it stalls. Fitted on all 866 roads from a neutral start, they are
+`SENSODAT_PROFILE`: lateral limit 0.112, acceleration 0.053, braking 0.065,
+top speed 2.65 (metres per trajectory sample), smoothing 21.6 points behind
+and 3.35 ahead (in-sample R² 0.800). A second start gives the same values; a
+third, with all the smoothing ahead of the point, stalls at R² 0.748.
+
+### Result 1: as good a speed model as gradient boosting
+
+Speed R² on unseen roads (the folds of `make eval-local`, 75,062 samples, mean
+of 5 seeds; every standard deviation is below 0.002). The first 40 road points
+are where the car accelerates from rest.
+
+| Speed model | All points | First 40 points | The rest |
+|---|---|---|---|
+| splines (`speed_hazard` as shipped) | 0.817 | 0.850 | 0.489 |
+| the profile alone | 0.799 | 0.790 | 0.495 |
+| `physics`: splines + the profile, refitted in `Initialize` from `SENSODAT_PROFILE` | **0.848** | 0.889 | **0.560** |
+| `physics-fixed`: splines + `SENSODAT_PROFILE`, not refitted | **0.848** | 0.889 | **0.560** |
+| `physics-neutral`: splines + the profile fitted on the training roads only, from a neutral start | **0.848** | 0.889 | **0.560** |
+| `hgb`: gradient boosting on the splines' 18 inputs | 0.846 | **0.895** | 0.546 |
+
+* With a proper fit the profile alone explains 80 % of the variance (the
+  probe's coordinate search: 31 %).
+* With the profile, the splines are as accurate as gradient boosting: better
+  after the start, a little worse during the acceleration from rest.
+* Nothing leaks from the test roads: `physics-neutral`, fitted on the training
+  roads only, gives the same R² as `SENSODAT_PROFILE`, fitted on all roads.
+
+### Result 2: better ranking, the same decisions
+
+`speed_hazard` with each speed model, 5 seeds × 5 folds, paired on the same
+folds. The decision threshold is tuned on the training roads, as it was when
+Path 7 ran (see Path 5 below for the threshold). In brackets: the paired
+difference from `splines` and the number of seeds where it is positive.
+
+| Speed model | Right decisions | AUC | Failures found | Median distance | Failing tests within ±5 | Within ±10 | Exact match | False alarms |
+|---|---|---|---|---|---|---|---|---|
+| `splines` | 72.91 % | 0.7655 | 139.4 | 6.8 | 19.2 % | 32.6 % | 58.11 % | 75.0 |
+| `physics` | 72.84 % (−0.07, 3) | 0.7724 (5) | 146.8 | 7.0 | 19.6 % | 33.8 % | 57.07 % | 83.0 |
+| `physics-fixed` | 72.98 % (+0.07, 3) | 0.7723 (5) | 147.0 | 6.9 | 19.5 % | 34.0 % | 57.23 % | 82.0 |
+| `physics-neutral` | 72.84 % (−0.07, 3) | 0.7724 (5) | 146.0 | 7.0 | 19.6 % | 33.6 % | 57.16 % | 82.2 |
+| `hgb` | **73.56 % (+0.65, 4)** | 0.7696 (4) | 141.2 | 6.8 | 20.6 % | 31.4 % | 58.73 % | 71.2 |
+
+* **The profile ranks the roads better:** the AUC goes up by 0.007 in all 5
+  seeds, and 7 more failures are found per seed.
+* **It does not make more right decisions:** −0.07 ± 0.83 points, better in 3
+  of 5 seeds. The failures it adds come with as many false alarms (+8).
+* **Gradient boosting does:** +0.65 ± 0.96 points, better in 4 of 5 seeds,
+  with 4 fewer false alarms. But it answers fewer failing tests within ±10
+  (−1.2 points, better in no seed), and it needs scikit-learn in the image.
+
+### Result 3: the same with the shipped threshold
+
+Path 5 (below) then changed `speed_hazard`'s pass/fail threshold: it is now
+calibrated on the training roads instead of tuned. The same run with the
+calibrated threshold, where `splines` is `speed_hazard` as shipped:
+
+| Speed model | Right decisions | AUC | Failures found | Median distance | Failing tests within ±5 | Within ±10 | Exact match | False alarms |
+|---|---|---|---|---|---|---|---|---|
+| `splines` | 73.44 % | 0.7655 | 136.0 | 6.6 | 19.1 % | 32.3 % | 59.03 % | 67.0 |
+| `physics` | 73.39 % (−0.05, 2) | 0.7724 (5) | 135.2 | 6.8 | 18.8 % | 32.0 % | 59.01 % | 66.6 |
+| `physics-fixed` | 73.39 % (−0.05, 2) | 0.7723 (5) | 135.0 | 6.7 | 18.8 % | 32.0 % | 59.05 % | 66.4 |
+| `physics-neutral` | 73.42 % (−0.02, 2) | 0.7724 (5) | 135.2 | 6.8 | 18.9 % | 32.0 % | 59.03 % | 66.4 |
+| `hgb` | **73.97 % (+0.53, 4)** | 0.7696 (4) | 131.8 | 6.6 | 19.8 % | 30.0 % | 60.16 % | 58.2 |
+
+* **The profile still makes no more right decisions:** −0.05 ± 0.68 points,
+  better in 2 of 5 seeds and worse in 2. With this threshold it no longer
+  finds more failures either.
+* **Gradient boosting still does:** +0.53 ± 0.68 points, better in 4 of 5
+  seeds, with 9 fewer false alarms and 1.1 points more exact matches in every
+  seed. It finds 4 fewer failures per seed, and answers 2.3 points fewer
+  failing tests within ±10, in every seed.
+
+### Decision
+
+Do not ship the profile: with either threshold, it does not make more right
+decisions in at least 4 of 5 seeds, the rule we set beforehand. It stays in
+the tool, tested and off by default (`SpeedModel(physics=True)`), so later
+experiments can turn it on.
+
+Gradient boosting passes that rule with both thresholds. But it answers fewer
+failing tests within ±10 and needs scikit-learn in the image, so it is a team
+decision (step 2 of the ranking in the roadmap).
+
+### Reproduce
+
+```bash
+uv run python experiments/path7_physics_speed.py --part defaults
+uv run --with scikit-learn python experiments/path7_physics_speed.py --part speed
+uv run --with scikit-learn python experiments/path7_physics_speed.py --part hazard     # Result 3, about 15 minutes
+uv run --with scikit-learn python experiments/path7_physics_speed.py --part hazard --tuned-threshold  # Result 2
+```
+
+## Path 5, first step: the pass/fail threshold
+
+Script: [`path5_threshold.py`](path5_threshold.py). Outcome: `speed_hazard`
+predicts a failure when the road is more likely to fail than to pass, by a
+calibration of P(fail) on its training roads (`calibrated_threshold` in
+[`curve_danger.py`](../tool/src/sdc_minimizer/strategies/curve_danger.py)).
+`curve_danger` keeps its tuned threshold.
+
+**The question.** `curve_danger` predicts a failure when P(fail) reaches a
+threshold tuned for the most right decisions on the training roads, and
+`speed_hazard` did the same. That threshold counts only the few training roads
+near it, so it moves from fold to fold: 0.44 to 0.55 for `speed_hazard` at OOB
+threshold 0.5. In the probes, a fixed 0.5 made more right decisions in 4 of 5
+seeds. Which rule makes the most right decisions on unseen roads, at OOB
+threshold 0.5 and at 0.25?
+
+### The rules
+
+| Rule | The threshold is | Extra fits in `Initialize` |
+|---|---|---|
+| `tuned` | the one with the most right decisions on the training roads (before Path 5) | none |
+| `fixed` | 0.5: the right threshold when the probabilities are honest | none |
+| `oof` | tuned like `tuned`, but on out-of-fold P(fail): 5-fold cross-validation inside the training roads | 5 |
+| `calibrated` | the P(fail) at which the training roads fail half of the time: a logistic calibration of their outcomes on their P(fail), two parameters fitted on every training road | none |
+| `calibrated-oof` | the same, on out-of-fold P(fail) | 5 |
+| `oracle` | one threshold for all test roads of a seed, chosen on those test roads. Not a rule (it looks at the answers): the most any single threshold could give | — |
+
+We added the two calibrated rules after a first run of the other three: at OOB
+threshold 0.25 the best threshold is about 0.41, not 0.5, so a fixed 0.5 cannot
+be right there.
+
+### How we measured
+
+5 seeds × 5 folds, the folds of `make eval-local`. All rules answer with the
+same fitted models, so only the threshold differs and the paired differences
+are exact. On every test road the script also checks that the shipped
+`speed_hazard` answers what its rule gives.
+
+### Result at OOB threshold 0.5
+
+Mean of 5 seeds. In brackets: the paired difference from `tuned` and the
+number of seeds where it is positive.
+
+| `speed_hazard` | Right decisions | Failures found | Median distance | Failing tests within ±10 | Exact match | False alarms | Threshold, all folds |
+|---|---|---|---|---|---|---|---|
+| `tuned` (before) | 72.91 % | 139.4 | 6.8 | 32.6 % | 58.11 % | 75.0 | 0.44–0.55 |
+| `fixed` | 73.51 % (+0.60, 4) | 136.6 | 6.6 | 32.4 % | 59.03 % | 67.0 | 0.5 |
+| `oof` | 72.82 % (−0.09, 1) | 131.8 | 6.4 | 31.4 % | 58.89 % | 68.2 | 0.43–0.57 |
+| **`calibrated`** | **73.44 % (+0.53, 4)** | 136.0 | 6.6 | 32.3 % | 59.03 % | 67.0 | 0.50–0.51 |
+| `calibrated-oof` | 73.51 % (+0.60, 4) | 123.4 | 6.4 | 30.0 % | 60.55 % | 53.8 | 0.52–0.55 |
+| `oracle` | 74.00 % (+1.09, 5) | 133.4 | 6.5 | 31.8 % | 59.88 % | 59.6 | 0.49–0.53 |
+
+* At 0.5 the probabilities are honest: `calibrated` puts the threshold within
+  0.003 of 0.5 in every fold, so it answers almost like `fixed`. Both make 0.5
+  to 0.6 more right decisions per 100 tests than `tuned`, better in 4 of 5
+  seeds, with 8 fewer false alarms in every seed. They find 3 fewer failures;
+  failing tests within ±10: −0.2 to −0.3 points.
+* Tuning on out-of-fold P(fail) (`oof`) does not help: its threshold moves even
+  more.
+* `calibrated-oof` makes as many right decisions as `fixed`, with a higher
+  threshold: it finds 16 fewer failures, and 2.7 points fewer failing tests
+  within ±10, in every seed.
+* The best any single threshold could do is 1.1 points above `tuned`.
+
+### Result at OOB threshold 0.25
+
+| `speed_hazard` | Right decisions | Failures found | Median distance | Failing tests within ±10 | Exact match | False alarms | Threshold, all folds |
+|---|---|---|---|---|---|---|---|
+| `tuned` (before) | 81.36 % | 619.8 | 8.8 | 50.8 % | 13.53 % | 118.2 | 0.36–0.54 |
+| `fixed` | 80.55 % (−0.81, 1) | 594.2 | 8.6 | 49.1 % | 15.61 % | 99.6 | 0.5 |
+| `oof` | 81.11 % (−0.25, 2) | 616.6 | 8.8 | 50.6 % | 13.65 % | 117.2 | 0.34–0.49 |
+| **`calibrated`** | **81.69 % (+0.32, 4)** | 621.4 | 8.8 | 50.9 % | 13.67 % | 117.0 | 0.38–0.42 |
+| `calibrated-oof` | 81.50 % (+0.14, 4) | 626.0 | 8.8 | 51.1 % | 12.96 % | 123.2 | 0.34–0.40 |
+| `oracle` | 81.94 % (+0.58, 4) | 622.2 | 8.8 | 50.9 % | 13.83 % | 115.6 | 0.39–0.41 |
+
+* At 0.25 the probabilities are too low in the middle: roads with P(fail)
+  0.40 to 0.55 fail 56 % to 69 % of the time. So `fixed` misses 26 failures per
+  seed and loses 0.8 points.
+* `calibrated` finds the right place, next to the oracle in every fold. It
+  gains 0.32 points, better in 4 of 5 seeds. It is the only rule that gains at
+  both OOB thresholds.
+
+### `curve_danger`
+
+| `curve_danger` | OOB 0.5: right decisions | OOB 0.25: right decisions |
+|---|---|---|
+| `tuned` (as shipped) | 71.52 % | 80.65 % |
+| `fixed` | 70.62 % (−0.90, 1) | 80.72 % (+0.07, 2) |
+| `oof` | 71.11 % (−0.42, 1) | 80.74 % (+0.09, 4) |
+| `calibrated` | 70.85 % (−0.67, 1) | 80.90 % (+0.25, 4) |
+| `calibrated-oof` | 71.48 % (−0.05, 1) | 80.67 % (+0.02, 3) |
+
+At 0.5, `curve_danger`'s probabilities are too high around the threshold (the
+oracle is at 0.54 to 0.60), but its calibration over all roads says about
+0.51, so `calibrated` loses 0.67 points. Its tuned threshold stays.
+
+### Fit on all tests, answer the same tests
+
+The official evaluator trains and tests on the same tests (`--split none`).
+There the tuned threshold is the best possible by construction, so every other
+rule looks worse:
+
+| `speed_hazard`, fit on all 866 tests | OOB 0.5: right decisions | Failing tests within ±10 | OOB 0.25: right decisions |
+|---|---|---|---|
+| `tuned` (before) | 75.40 % | 32.8 % | 81.87 % |
+| `fixed` | 74.83 % | 34.4 % | 80.60 % |
+| `oof` | 74.71 % | 35.8 % | 81.64 % |
+| **`calibrated`** | **75.06 %** | 34.4 % | **81.76 %** |
+| `calibrated-oof` | 75.17 % | 32.8 % | 81.76 % |
+
+What `calibrated` loses here is the advantage of tuning on the roads that are
+then scored, not accuracy on new roads.
+
+### Decision
+
+Ship `calibrated` in `speed_hazard`. It passes our rule (more right decisions
+in at least 4 of 5 seeds) at OOB threshold 0.5, and again at 0.25, where a
+fixed 0.5 fails. It needs no extra fits: one logistic fit with two parameters
+on the training roads' P(fail). Without the speed model, `speed_hazard` is
+`curve_danger`, tuned threshold included. Two caveats:
+
+* We chose `calibrated` among four rules and added it after the first run. At
+  OOB threshold 0.5, the default, it answers almost like a fixed 0.5, the rule
+  we planned beforehand.
+* The official evaluator's number goes down a little, because it scores the
+  training roads (table above).
+
+`make eval-local` (seed 42) reproduces the seed-42 rows of the experiment:
+
+| `make eval-local`, seed 42 | `speed_hazard` before | `speed_hazard` |
+|---|---|---|
+| Right pass/fail decisions | 72.7 % | **74.0 %** |
+| Median distance, found failures | 6.5 points (n = 136) | 7 points (n = 134) |
+| Precision / recall | 65.1 % / 45.5 % | 69.1 % / 44.8 % |
+| Failing tests answered within ±10 points | 32.1 % | 31.4 % |
+| Exact match, all tests (strictest reading) | 58.3 % | 59.8 % |
+| `ARGS="--split none"` (the official flow): right decisions | 75.4 % | 75.1 % |
+| `ARGS="--oob-threshold 0.25"`: right decisions | 80.7 % | 81.3 % |
+
+The calibration adds about 0.3 ms to `Initialize`; answers take the same time.
+
+### Reproduce
+
+```bash
+uv run python experiments/path5_threshold.py --part cv                     # about 20 minutes
+uv run python experiments/path5_threshold.py --part cv --oob-threshold 0.25
+uv run python experiments/path5_threshold.py --part in-sample              # about 2 minutes
+uv run python experiments/path5_threshold.py --part in-sample --oob-threshold 0.25
+```
