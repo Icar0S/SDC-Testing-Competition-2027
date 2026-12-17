@@ -3,7 +3,9 @@
 *Em português: [status-and-roadmap.pt-BR.md](status-and-roadmap.pt-BR.md). Both
 versions say the same thing; update them together.*
 
-*Last updated: 2026-12-15, with everything on `main` after PR #7, plus Path 4
+*Last updated: 2026-12-17, with the tool's name, CurveCut, and the workflow
+that publishes its image (open items, section 2). The rest is as of
+2026-12-15, with everything on `main` after PR #7, plus Path 4
 and a probe of Path 2 on the branch `feat/more-training-data` (experiments
 only, nothing shipped). Unless stated otherwise, numbers are on SensoDat
 `campaign_11_frenetic` with the default OOB threshold 0.5.*
@@ -300,7 +302,7 @@ their results in [experiments/README.md](../experiments/README.md).
 * It lives in MongoDB (`make sensodat-up`) and in a 4 MB local cache file used
   by every evaluation command.
 
-#### Automated checks: 157 unit tests (`make test`, about 15 s)
+#### Automated checks: 159 unit tests (`make test`, about 15 s)
 
 | File | Tests | What it protects |
 |---|---|---|
@@ -315,7 +317,7 @@ their results in [experiments/README.md](../experiments/README.md).
 | `test_metrics.py` | 7 | every metric on a hand-computed example; edge cases; CSV; parsing the official evaluator's output |
 | `test_converters.py` | 6 | proto ↔ domain conversion, float32 rounding, point order |
 | `test_dataset.py` | 6 | MongoDB document mapping, cache round trip, cross-validation splits |
-| `test_repository.py` | 6 | licence copy in `tool/`, the vendored `.proto` matches upstream, stubs import, pinned and locked runtime deps, no MongoDB in the server path, one default strategy in `config.py`, `tool/Dockerfile`, the `Makefile` and `tool/README.md` |
+| `test_repository.py` | 8 | licence copy in `tool/`, the vendored `.proto` matches upstream, stubs import, pinned and locked runtime deps, no MongoDB in the server path, one default strategy in `config.py`, `tool/Dockerfile`, the `Makefile` and `tool/README.md`; one version in `tool/pyproject.toml` and `__version__`; one image name (`TOOL_NAME` in lower case) in the publish workflow, the `Makefile` and `tool/README.md` |
 
 #### End-to-end checks
 
@@ -326,13 +328,13 @@ their results in [experiments/README.md](../experiments/README.md).
 | `make verify-ground-truth` | our labels equal the official evaluator's on every test |
 | `make eval-official` | the real evaluator completes `name`, `initialize`, `minimize --evaluation` against the running image |
 | CI | all of the above that need no dataset, on every push |
+| Publish workflow | on a version tag, the offline check again, before the image is pushed to ghcr.io |
 
 ### Open items before submission
 
 | Item | Why it matters | Effort |
 |---|---|---|
-| Push a pre-built image to a registry and link it in `tool/README.md` | required by the submission rules | an hour |
-| Final tool name (`TOOL_NAME` in `config.py`) | shown by the evaluator | minutes |
+| Publish the image: push the tag `v1.0.0`, make the package public once, and pull it without logging in. The workflow (`publish-image.yml`) and the link in `tool/README.md` were added on 17 Dec; the steps are in the README's *Publishing the image* | required by the submission rules | minutes |
 | Licence decision (ours MIT, upstream GPL-3.0) and team names in the README | submission and paper | team |
 | Update the PR #2 description on GitHub | it is merged, but its description still says the strategy always answers `-1` (cosmetic) | minutes |
 
@@ -657,11 +659,11 @@ but the boosted hazard model already knows what they tell.
 | Week | Focus |
 |---|---|
 | 13 Dec | **Done:** the base (PRs #1–#3); Path 1, shipped as `speed_hazard` (PR #4). Probes for the next steps. |
-| 14–20 Dec | **Done:** `speed_hazard` as the image default; Path 6 (road start); Path 7 (physics speed profile, not shipped); Path 5's first step, the threshold (PRs #6 and #5); Path 4 and the probe of Path 2 (experiments, branch `feat/more-training-data`). **Next:** the team decisions on Path 4's model (licence, rules, which roads, answer time). |
+| 14–20 Dec | **Done:** `speed_hazard` as the image default; Path 6 (road start); Path 7 (physics speed profile, not shipped); Path 5's first step, the threshold (PRs #6 and #5); Path 4 and the probe of Path 2 (experiments, branch `feat/more-training-data`); the name, CurveCut, and the workflow that publishes the image (17 Dec). **Next:** the team decisions on Path 4's model (licence, rules, which roads, answer time). |
 | 21–27 Dec | If the team says yes: ship Path 4's model (numpy tree evaluator, built-in model and threshold, tests, official run). If not: `speed_hazard` stays, and the time goes to Path 3 and the rest of Path 5. |
 | 28 Dec – 3 Jan | The rest of Path 5 (built-in weights; Path 4's model at OOB threshold 0.25). One idea toward 80 % (better inputs for the boosted model) if time allows. |
 | 4–10 Jan | Path 3 if time allows. Feature freeze, regenerate built-in weights, final CV and official run. |
-| 11–15 Jan | Submission: final name, pre-built image, offline check, pull request to the competition repository. |
+| 11–15 Jan | Submission: tag the final version (the tag publishes the image), offline check, pull request to the competition repository. |
 
 After the submission, the same numbers and lessons feed the tool paper
 (20 Feb).

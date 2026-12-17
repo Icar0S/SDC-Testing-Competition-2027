@@ -11,8 +11,8 @@
 set -euo pipefail
 export MSYS_NO_PATHCONV=1  # keep Git Bash on Windows from rewriting arguments
 
-IMAGE="${1:-sdc-minimizer:latest}"
-NAME="sdc-minimizer-offline-check"
+IMAGE="${1:-curvecut:latest}"
+NAME="curvecut-offline-check"
 
 cleanup() { docker rm -f "${NAME}" >/dev/null 2>&1 || true; }
 trap cleanup EXIT

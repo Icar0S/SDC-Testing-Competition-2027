@@ -1,11 +1,12 @@
-# sdc-minimizer: SDC Testing Competition 2027
+# CurveCut: SDC Testing Competition 2027
 
-This repository holds our tool for the
+This repository holds **CurveCut**, our tool for the
 [SDC Testing Competition 2027](https://github.com/christianbirchler-org/sdc-testing-competition/blob/main/competitions/2027.md)
 at ICST 2027 (San Sebastián). Given the road of a self-driving-car test, the tool
 predicts **where the car will first leave its lane**, without running the
-simulator, so the simulation can be shortened to the part that matters. It is a
-gRPC server in a Docker container. Around it, the repository has a local
+simulator, so the simulation can be shortened to the part that matters. Hence
+the name: it finds the curve where the car fails, so the test can be cut there.
+It is a gRPC server in a Docker container. Around it, the repository has a local
 evaluation harness, scripts for the official evaluator and the SensoDat
 dataset, and docs that explain every piece.
 
@@ -52,7 +53,7 @@ it never does.
 
 ```mermaid
 flowchart LR
-    A["Road: [(x0,y0), (x1,y1), ... (xn,yn)]"] -->|Minimize| B[sdc-minimizer]
+    A["Road: [(x0,y0), (x1,y1), ... (xn,yn)]"] -->|Minimize| B[CurveCut]
     B --> C["index of the first OOB road point<br/>or -1 = passes"]
     D["Executed tests: road + trajectory + verdict"] -.->|"Initialize (optional training)"| B
 ```
@@ -75,7 +76,7 @@ in the Git Bash that comes with Git for Windows.
 git clone https://github.com/Icar0S/SDC-Testing-Competition-2027.git
 cd SDC-Testing-Competition-2027
 make install          # creates .venv with Python 3.12 and every dependency (uv.lock)
-make test             # about 100 unit tests, about 15 seconds
+make test             # about 160 unit tests, about 15 seconds
 make docker-build     # builds the competition image from tool/
 make docker-run       # starts the tool on localhost:50051 (keep this terminal open)
 ```
@@ -92,7 +93,7 @@ You should see:
 
 ```text
 start tool evaluator
-name of the tool: sdc-minimizer
+name of the tool: CurveCut
 ```
 
 `make help` lists every command. Stop the tool with Ctrl+C in the first
@@ -246,6 +247,7 @@ Seven lessons for the next strategy:
 | `tests/` | Unit and integration tests (`make test`) |
 | `docs/` | [Status and roadmap](docs/status-and-roadmap.md) ([em português](docs/status-and-roadmap.pt-BR.md)), [methodology figure](docs/methodology-figure.png) (sources in `.excalidraw`, English and Portuguese), [architecture](docs/architecture.md), [competition rules](docs/competition-rules.md), [adding a strategy](docs/adding-a-strategy.md) |
 | `.github/workflows/ci.yml` | CI: lint, tests, stub and lock freshness, Docker image offline check |
+| `.github/workflows/publish-image.yml` | Publishes the image to ghcr.io when a version tag is pushed ([Publishing the image](#publishing-the-image)) |
 
 Generated and downloaded files (`data/`, `results/`, `.cache/`) are git-ignored.
 
@@ -271,10 +273,46 @@ To draw one test (lane, trajectory, observed and predicted OOB point) as a PNG:
 - [x] Everything is baked into the image at build time; the base image is pinned by digest and the dependencies by hash
 - [x] Self-contained **`tool/`** directory with its own `Dockerfile`
 - [x] **`LICENSE.md`** in `tool/` (MIT)
-- [ ] **Pre-built image** pushed to a registry and linked in `tool/README.md`
-- [ ] Final tool name chosen (`TOOL_NAME` in `tool/src/sdc_minimizer/config.py`)
+- [x] Tool name: **CurveCut** (`TOOL_NAME` in `tool/src/sdc_minimizer/config.py`)
+- [ ] **Pre-built image:** the workflow and the link in `tool/README.md` are ready; push the tag `v1.0.0` and make the package public ([Publishing the image](#publishing-the-image))
 - [ ] License confirmed by the team (the upstream repository is GPL-3.0; see [competition rules](docs/competition-rules.md))
 - [ ] GPU: not used yet. If a model needs it, switch the base image (see the note in `tool/Dockerfile`)
+
+## Publishing the image
+
+The submission needs a link to a pre-built image. Pushing a version tag
+publishes one to the GitHub Container Registry, through
+[`publish-image.yml`](.github/workflows/publish-image.yml). The workflow builds
+the image from `tool/`, runs the offline check on it, and only then pushes
+`ghcr.io/icar0s/curvecut:v<version>` and `ghcr.io/icar0s/curvecut:latest`.
+
+1. **Set the version.** It is in three places: `tool/pyproject.toml`,
+   `tool/src/sdc_minimizer/__init__.py` and the link in `tool/README.md`
+   (now `1.0.0`). For a new release, change all three, run `make lock` and
+   `make test` (a test checks that they agree), and commit to `main`.
+2. **Wait until CI passes on `main`.**
+3. **Tag that commit and push the tag:**
+
+   ```bash
+   git tag v1.0.0
+   git push origin v1.0.0
+   ```
+
+   The workflow stops if the tag is not `v` plus the version of step 1.
+4. **First release only: make the package public**, so the organizers can
+   pull it without logging in. On GitHub, open your profile, then
+   *Packages → curvecut → Package settings*. If the package is private,
+   choose *Change visibility → Public* at the bottom of the page.
+5. **Check it like the organizers will**, without logging in to ghcr.io:
+
+   ```bash
+   docker pull ghcr.io/icar0s/curvecut:v1.0.0
+   make docker-run IMAGE=ghcr.io/icar0s/curvecut:v1.0.0
+   ```
+
+Give the organizers the version tag, never `latest`: `latest` moves with every
+release, while `v1.0.0` stays what we submitted. The workflow's summary page
+also shows the image digest (`@sha256:...`), which names the exact bytes.
 
 ## Troubleshooting
 
@@ -305,8 +343,8 @@ GPL-3.0.
 **Citation:** *TODO: add the BibTeX of our tool paper (due 20 Feb 2027).*
 
 ```bibtex
-@inproceedings{sdc-minimizer-2027,
-  title     = {TODO: sdc-minimizer at the SDC Testing Competition 2027},
+@inproceedings{curvecut-2027,
+  title     = {TODO: CurveCut at the SDC Testing Competition 2027},
   author    = {TODO},
   booktitle = {Proceedings of the IEEE International Conference on Software Testing,
                Verification and Validation Workshops (ICSTW)},

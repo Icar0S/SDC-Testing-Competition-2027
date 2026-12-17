@@ -1,10 +1,11 @@
 # syntax=docker/dockerfile:1
 #
-# The sdc-minimizer competition tool.
+# CurveCut, our competition tool.
 #
-#   Build:  docker build -t sdc-minimizer tool             (or: make docker-build)
-#   Run:    docker run --rm --net=host sdc-minimizer       (or: make docker-run)
-#   Check:  docker run --rm --network none sdc-minimizer selfcheck
+#   Build:  docker build -t curvecut tool                  (or: make docker-build)
+#   Run:    docker run --rm --net=host curvecut            (or: make docker-run)
+#   Check:  docker run --rm --network none curvecut selfcheck
+#   Pull:   docker pull ghcr.io/icar0s/curvecut:<version>  (published by a version tag)
 #
 # Offline by design. Every dependency is installed at build time and the server
 # makes no network calls at run time, because the evaluation VM has no internet.

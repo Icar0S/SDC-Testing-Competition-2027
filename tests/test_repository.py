@@ -4,7 +4,8 @@ import re
 import tomllib
 from pathlib import Path
 
-from sdc_minimizer.config import DEFAULT_STRATEGY
+from sdc_minimizer import __version__
+from sdc_minimizer.config import DEFAULT_STRATEGY, TOOL_NAME
 
 ROOT = Path(__file__).resolve().parent.parent
 PROTO = ROOT / "proto" / "interface_2027.proto"
@@ -58,3 +59,21 @@ def test_image_makefile_and_docs_agree_on_the_default_strategy():
     assert re.findall(r"^STRATEGY\s*\?=\s*(\w+)", makefile, re.MULTILINE) == [DEFAULT_STRATEGY]
     row = r"^\| `SDC_STRATEGY`\s*\| `(\w+)`"
     assert re.findall(row, readme, re.MULTILINE) == [DEFAULT_STRATEGY]
+
+
+def test_package_version_matches_tool_pyproject():
+    # The publish workflow only accepts the tag v<version in tool/pyproject.toml>,
+    # and `--version` prints __version__: both must name the same release.
+    project = tomllib.loads((ROOT / "tool" / "pyproject.toml").read_text(encoding="utf-8"))
+    assert __version__ == project["project"]["version"]
+
+
+def test_image_name_is_the_tool_name_in_lower_case():
+    # Docker image names must be lower case; the published one and the local one agree.
+    image = TOOL_NAME.lower()
+    workflow = (ROOT / ".github" / "workflows" / "publish-image.yml").read_text(encoding="utf-8")
+    makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
+    readme = (ROOT / "tool" / "README.md").read_text(encoding="utf-8")
+    assert f'IMAGE=ghcr.io/${{GITHUB_REPOSITORY_OWNER,,}}/{image}"' in workflow
+    assert re.findall(r"^IMAGE\s*\?=\s*(\S+)", makefile, re.MULTILINE) == [f"{image}:latest"]
+    assert f"docker pull ghcr.io/icar0s/{image}:v{__version__}" in readme

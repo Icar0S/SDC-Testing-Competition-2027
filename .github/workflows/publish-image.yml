@@ -1,0 +1,76 @@
+# Publishes the competition image to the GitHub Container Registry (ghcr.io)
+# when a version tag is pushed. The submission needs a link to a pre-built image.
+#
+#   git tag v1.0.0
+#   git push origin v1.0.0
+#
+#   -> ghcr.io/<owner>/curvecut:v1.0.0 and ghcr.io/<owner>/curvecut:latest
+#
+# The image is built from tool/ exactly as `make docker-build` does, and it is
+# pushed only after the offline check passes. The full steps, including making
+# the package public the first time, are in README.md ("Publishing the image").
+name: Publish image
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]  # v1.0.0, v1.2.3; not v1.0.0-rc1
+
+permissions:
+  contents: read
+  packages: write  # lets the workflow's own token push to ghcr.io
+
+jobs:
+  publish:
+    name: Build, check offline, push to ghcr.io
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: The tag matches the version in tool/pyproject.toml
+        run: |
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("tool/pyproject.toml", "rb"))["project"]["version"])')"
+          if [[ "${GITHUB_REF_NAME}" != "v${version}" ]]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match version ${version} in tool/pyproject.toml. Set the version, commit, then tag v<version>."
+            exit 1
+          fi
+
+      - name: Image name (TOOL_NAME in lower case; ghcr.io needs lower case)
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/curvecut" >> "${GITHUB_ENV}"
+
+      - name: Build the image
+        # The source label links the package to this repository on GitHub.
+        run: |
+          docker build tool \
+            --tag "${IMAGE}:${GITHUB_REF_NAME}" \
+            --tag "${IMAGE}:latest" \
+            --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.version=${GITHUB_REF_NAME}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}"
+
+      - name: Check it offline, as on the evaluation VM
+        run: make docker-check-offline IMAGE="${IMAGE}:${GITHUB_REF_NAME}"
+
+      - name: Log in to ghcr.io
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "${GHCR_TOKEN}" | docker login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
+
+      - name: Push the version tag and latest
+        run: |
+          docker push "${IMAGE}:${GITHUB_REF_NAME}"
+          docker push "${IMAGE}:latest"
+
+      - name: Summary
+        run: |
+          digest="$(docker inspect --format '{{index .RepoDigests 0}}' "${IMAGE}:${GITHUB_REF_NAME}")"
+          {
+            echo "### Published ${IMAGE}:${GITHUB_REF_NAME}"
+            echo
+            echo '```bash'
+            echo "docker pull ${IMAGE}:${GITHUB_REF_NAME}"
+            echo '```'
+            echo
+            echo "Digest (never changes): \`${digest}\`"
+            echo
+            echo "First release only: make the package public (README.md, \"Publishing the image\")."
+          } >> "${GITHUB_STEP_SUMMARY}"

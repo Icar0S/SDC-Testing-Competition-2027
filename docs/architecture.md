@@ -32,7 +32,7 @@ sequenceDiagram
     participant S as server.py
     participant St as Strategy
     E->>S: Name()
-    S-->>E: "sdc-minimizer"
+    S-->>E: "CurveCut"
     E->>S: Initialize(stream of SDCTestExecution)
     Note over S: convert every message,<br/>keep them in memory
     S->>St: fit(executions) on a fresh instance

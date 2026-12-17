@@ -29,8 +29,8 @@ endif
 
 UV        ?= uv
 RUN       := $(UV) run
-IMAGE     ?= sdc-minimizer:latest
-CONTAINER ?= sdc-minimizer
+IMAGE     ?= curvecut:latest
+CONTAINER ?= curvecut
 PORT      ?= 50051
 STRATEGY  ?= speed_hazard
 TARGET    ?= localhost:$(PORT)

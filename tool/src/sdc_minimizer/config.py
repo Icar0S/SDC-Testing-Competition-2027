@@ -26,8 +26,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-#: The name our tool reports through the ``Name`` RPC. Rename the tool here.
-TOOL_NAME = "sdc-minimizer"
+#: The name our tool reports through the ``Name`` RPC: it finds the curve where
+#: the car leaves its lane, so the test can be cut there. The Python package
+#: keeps its working name, ``sdc_minimizer``. The image is ``curvecut`` (Docker
+#: names are lower case).
+TOOL_NAME = "CurveCut"
 
 #: The competition evaluator connects to this port.
 DEFAULT_PORT = 50051

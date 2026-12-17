@@ -1,4 +1,4 @@
-"""sdc-minimizer: our tool for the SDC Testing Competition 2027 (ICST 2027).
+"""CurveCut: our tool for the SDC Testing Competition 2027 (ICST 2027).
 
 Given a road (an ordered list of 2D points), predict the index of the road point
 closest to where BeamNG's autopilot first drives out of its lane, or ``-1`` if
@@ -10,4 +10,4 @@ the logic lives in plain Python modules that can be used without gRPC:
 * ``strategies`` - the pluggable prediction algorithms
 """
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"

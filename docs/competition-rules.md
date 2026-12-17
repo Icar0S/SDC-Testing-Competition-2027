@@ -106,9 +106,12 @@ tool runs in its own container, listens on **port 50051**, and is reached with
 
 * **Preferred:** a pull request to the competition repository with the tool in a
   `tool` directory, a `LICENSE.md`, and a link to a **pre-built Docker image**.
-  Our `tool/` directory is self-contained for this reason.
+  Our `tool/` directory is self-contained for this reason, and a version tag
+  publishes our image to `ghcr.io/icar0s/curvecut` (see the README,
+  *Publishing the image*).
 * **Closed source:** email the repository to `christian.birchler@unibe.ch` with
-  the subject `[2027 SDC Tool Competition] Submission <TOOL NAME>`.
+  the subject `[2027 SDC Tool Competition] Submission <TOOL NAME>`. Our tool
+  name is **CurveCut**.
 
 ## Observations and differences found while building this repository
 

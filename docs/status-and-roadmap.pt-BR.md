@@ -3,7 +3,9 @@
 *In English: [status-and-roadmap.md](status-and-roadmap.md). As duas versões
 dizem a mesma coisa; atualize as duas juntas.*
 
-*Última atualização: 2026-12-15, com tudo no `main` depois do PR #7, mais o
+*Última atualização: 2026-12-17, com o nome da ferramenta, CurveCut, e o
+workflow que publica a imagem dela (pendências, seção 2). O resto é de
+2026-12-15, com tudo no `main` depois do PR #7, mais o
 Caminho 4 e um diagnóstico do Caminho 2 na branch `feat/more-training-data`
 (só experimentos, nada entregue). Salvo indicação, os números são do SensoDat
 `campaign_11_frenetic` com o limiar OOB padrão de 0,5.*
@@ -318,7 +320,7 @@ os resultados em [experiments/README.md](../experiments/README.md).
 * Ele fica no MongoDB (`make sensodat-up`) e num arquivo de cache local de 4 MB
   usado por todos os comandos de avaliação.
 
-#### Checagens automáticas: 157 testes unitários (`make test`, cerca de 15 s)
+#### Checagens automáticas: 159 testes unitários (`make test`, cerca de 15 s)
 
 | Arquivo | Testes | O que protege |
 |---|---|---|
@@ -333,7 +335,7 @@ os resultados em [experiments/README.md](../experiments/README.md).
 | `test_metrics.py` | 7 | cada métrica num exemplo calculado à mão; casos de borda; CSV; leitura da saída do avaliador oficial |
 | `test_converters.py` | 6 | conversão proto ↔ domínio, arredondamento float32, ordem dos pontos |
 | `test_dataset.py` | 6 | mapeamento dos documentos do MongoDB, ida e volta do cache, divisões da validação cruzada |
-| `test_repository.py` | 6 | cópia da licença em `tool/`, o `.proto` copiado bate com o oficial, os stubs importam, dependências de execução fixadas e travadas, nada de MongoDB no caminho do servidor, uma só estratégia padrão em `config.py`, `tool/Dockerfile`, no `Makefile` e no `tool/README.md` |
+| `test_repository.py` | 8 | cópia da licença em `tool/`, o `.proto` copiado bate com o oficial, os stubs importam, dependências de execução fixadas e travadas, nada de MongoDB no caminho do servidor, uma só estratégia padrão em `config.py`, `tool/Dockerfile`, no `Makefile` e no `tool/README.md`; uma só versão no `tool/pyproject.toml` e no `__version__`; um só nome de imagem (o `TOOL_NAME` em minúsculas) no workflow de publicação, no `Makefile` e no `tool/README.md` |
 
 #### Checagens de ponta a ponta
 
@@ -344,13 +346,13 @@ os resultados em [experiments/README.md](../experiments/README.md).
 | `make verify-ground-truth` | nossos rótulos são iguais aos do avaliador em todos os testes |
 | `make eval-official` | o avaliador de verdade completa `name`, `initialize`, `minimize --evaluation` contra a imagem rodando |
 | CI | tudo acima que não precisa do conjunto de dados, a cada push |
+| Workflow de publicação | numa tag de versão, a checagem offline de novo, antes de a imagem ir para o ghcr.io |
 
 ### Pendências antes da submissão
 
 | Item | Por que importa | Esforço |
 |---|---|---|
-| Publicar uma imagem pronta num registry e colocar o link no `tool/README.md` | exigido pelas regras de submissão | uma hora |
-| Nome final da ferramenta (`TOOL_NAME` em `config.py`) | aparece no avaliador | minutos |
+| Publicar a imagem: enviar a tag `v1.0.0`, deixar o pacote público uma vez, e baixá-la sem login. O workflow (`publish-image.yml`) e o link no `tool/README.md` entraram em 17 dez; os passos estão na seção *Publishing the image* do README | exigido pelas regras de submissão | minutos |
 | Decisão de licença (a nossa é MIT, a do repositório oficial é GPL-3.0) e nomes da equipe no README | submissão e artigo | equipe |
 | Atualizar a descrição do PR #2 no GitHub | já foi mergeado, mas a descrição ainda diz que a estratégia sempre responde `-1` (cosmético) | minutos |
 
@@ -687,11 +689,11 @@ aprendíveis, mas o modelo de hazard com boosting já sabe o que eles dizem.
 | Semana | Foco |
 |---|---|
 | 13 dez | **Feito:** a base (PRs #1–#3); Caminho 1, entregue como `speed_hazard` (PR #4). Diagnósticos para os próximos passos. |
-| 14–20 dez | **Feito:** `speed_hazard` como padrão da imagem; Caminho 6 (largada); Caminho 7 (perfil físico de velocidade, não entregue); primeiro passo do Caminho 5, o limiar (PRs #6 e #5); o Caminho 4 e o diagnóstico do Caminho 2 (experimentos, branch `feat/more-training-data`). **Próximo:** as decisões do time sobre o modelo do Caminho 4 (licença, regras, quais estradas, tempo de resposta). |
+| 14–20 dez | **Feito:** `speed_hazard` como padrão da imagem; Caminho 6 (largada); Caminho 7 (perfil físico de velocidade, não entregue); primeiro passo do Caminho 5, o limiar (PRs #6 e #5); o Caminho 4 e o diagnóstico do Caminho 2 (experimentos, branch `feat/more-training-data`); o nome, CurveCut, e o workflow que publica a imagem (17 dez). **Próximo:** as decisões do time sobre o modelo do Caminho 4 (licença, regras, quais estradas, tempo de resposta). |
 | 21–27 dez | Se o time disser sim: entregar o modelo do Caminho 4 (avaliador das árvores em numpy, modelo e limiar embutidos, testes, rodada oficial). Se não: o `speed_hazard` fica, e o tempo vai para o Caminho 3 e o resto do Caminho 5. |
 | 28 dez – 3 jan | O resto do Caminho 5 (pesos embutidos; o modelo do Caminho 4 no limiar OOB 0,25). Uma ideia rumo aos 80 % (entradas melhores para o modelo com boosting), se der tempo. |
 | 4–10 jan | Caminho 3 se der tempo. Congelamento das features, gerar de novo os pesos embutidos, validação cruzada final e rodada oficial. |
-| 11–15 jan | Submissão: nome final, imagem pronta, checagem offline, pull request no repositório da competição. |
+| 11–15 jan | Submissão: criar a tag da versão final (a tag publica a imagem), checagem offline, pull request no repositório da competição. |
 
 Depois da submissão, os mesmos números e lições alimentam o artigo da
 ferramenta (20 fev).

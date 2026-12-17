@@ -1,27 +1,34 @@
-# sdc-minimizer
+# CurveCut
 
 Our tool for the **SDC Testing Competition 2027** (ICST 2027), task: intra-scenario
 test minimization. For each road it predicts the index of the road point closest
 to where BeamNG's autopilot will first drive out of its lane, or `-1` if the test
 will pass. It implements `tools/minimizers/interface_2027.proto` unchanged.
+The name says what it does: it finds the curve where the car leaves its lane,
+so the test can be cut there.
 
 ## Pre-built image
 
-> **TODO before submission:** push the image and put its link here, for example
-> `docker pull ghcr.io/<owner>/sdc-minimizer:<version>`.
+```bash
+docker pull ghcr.io/icar0s/curvecut:v1.0.0
+docker run --rm --net=host ghcr.io/icar0s/curvecut:v1.0.0   # serves gRPC on port 50051
+```
+
+Each version is published once, from the git tag of the same name. `latest`
+points to the newest version.
 
 ## Build and run
 
 ```bash
-docker build -t sdc-minimizer .                       # from this directory
-docker run --rm --net=host sdc-minimizer              # serves gRPC on port 50051
+docker build -t curvecut .                            # from this directory
+docker run --rm --net=host curvecut                   # serves gRPC on port 50051
 ```
 
 Check it with the official evaluator:
 
 ```bash
 docker run --rm --net=host evaluator-image --tool-uri localhost:50051 name
-# name of the tool: sdc-minimizer
+# name of the tool: CurveCut
 ```
 
 The image is self-contained and needs **no network access at run time**. This
@@ -29,7 +36,7 @@ check runs the server with networking disabled and calls it from inside the
 container:
 
 ```bash
-docker run -d --name sdc-offline --network none sdc-minimizer
+docker run -d --name sdc-offline --network none curvecut
 docker exec sdc-offline python -m sdc_minimizer selfcheck --target localhost:50051
 docker rm -f sdc-offline
 ```
@@ -77,8 +84,9 @@ user and uses no GPU.
 
 ## Source and license
 
-Source code layout: `src/sdc_minimizer/` (`server.py` is the gRPC entry point,
-`strategies/` holds the algorithms). Development happens in the parent
+Source code layout: `src/sdc_minimizer/`, the Python package, which keeps its
+working name (`server.py` is the gRPC entry point, `strategies/` holds the
+algorithms). Development happens in the parent
 repository, which also contains the evaluation harness and documentation.
 
 License: MIT, see [LICENSE.md](LICENSE.md). The stubs in
