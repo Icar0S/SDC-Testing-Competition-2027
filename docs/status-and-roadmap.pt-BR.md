@@ -4,11 +4,10 @@
 dizem a mesma coisa; atualize as duas juntas.*
 
 *Última atualização: 2026-12-17, com o nome da ferramenta, CurveCut, a
-imagem dela no ghcr.io, a licença, GPL-3.0, e os autores (pendências, seção
-2). O resto é de
-2026-12-15, com tudo no `main` depois do PR #7, mais o
-Caminho 4 e um diagnóstico do Caminho 2 na branch `feat/more-training-data`
-(só experimentos, nada entregue). Salvo indicação, os números são do SensoDat
+imagem dela no ghcr.io (`v1.0.1`), a licença, GPL-3.0, e os autores
+(pendências, seção 2). O resto é de 2026-12-15, com tudo no `main` depois do
+PR #8, que trouxe o Caminho 4 e um diagnóstico do Caminho 2 (só experimentos,
+nada entregue). Salvo indicação, os números são do SensoDat
 `campaign_11_frenetic` com o limiar OOB padrão de 0,5.*
 
 Esta página responde a três perguntas: o que estamos construindo, onde estamos,
@@ -67,8 +66,8 @@ possível.
 
 ## Nosso progresso até agora
 
-Tudo isto, menos a última linha, já está no `main` (PRs #1 a #6); o
-repositório começou em 10/12. Os
+Tudo isto já está no `main` (PRs #1 a #8); a última linha é um experimento,
+não entregue na imagem. O repositório começou em 10/12. Os
 números são da validação cruzada com 5 folds e 5 seeds, no limiar OOB 0,5, da
 melhor estratégia de cada etapa (o `curve_danger` na base, o `speed_hazard`
 depois). O avaliador oficial treina e testa nos mesmos 866 testes, então os
@@ -80,7 +79,7 @@ números dele são um pouco otimistas.
 | 13/12 | #4 | Caminho 1: o `speed_hazard`, com a velocidade prevista do carro | 72,1 % | 7 pontos | 28,2 % | 74,2 % |
 | 14/12 | #6 | O `speed_hazard` como padrão da imagem; os diagnósticos e este roadmap; Caminho 6, a largada | 72,9 % | 6,8 pontos | 32,6 % | 75,4 % |
 | 14/12 | #5 | Caminho 5, primeiro passo: o limiar calibrado; Caminho 7, o perfil físico (não entregue) | **73,4 %** | **6,6 pontos** | 32,3 % | 75,1 % |
-| *sem merge* | *branch* | *Caminho 4: um modelo de hazard com gradient boosting pré-treinado nas outras coleções Frenetic (candidato, não entregue)* | *78,5 %* | *3,0 pontos* | *59,7 %* | *não rodado* |
+| 15/12 | #8 | *Caminho 4: um modelo de hazard com gradient boosting pré-treinado nas outras coleções Frenetic (candidato, não entregue)* | *78,5 %* | *3,0 pontos* | *59,7 %* | *não rodado* |
 
 * **Desde a base:** +2,8 pontos de decisões certas, a distância mediana caiu
   de 11 para 6,6 pontos, e os testes com falha respondidos a até ±10 pontos
@@ -100,7 +99,7 @@ Os caminhos do roadmap:
 | 1. Entradas por ponto melhores (a velocidade do carro) | **Feito e entregue** (PR #4) |
 | 2. Os extremos do desvio lateral | Diagnosticado com as estradas do Caminho 4: **parado** (nenhum ganho além do melhor modelo do Caminho 4) |
 | 3. Um modelo de "onde" dentro da curva que falha | Aberto, se der tempo |
-| 4. Mais dados de treino | **Feito** (branch `feat/more-training-data`): um modelo de hazard com gradient boosting pré-treinado, +5,1 pontos. **Ainda não entregue:** primeiro as decisões do time |
+| 4. Mais dados de treino | **Feito** (PR #8, em `experiments/`): um modelo de hazard com gradient boosting pré-treinado, +5,1 pontos. **Ainda não entregue:** primeiro as decisões do time |
 | 5. Robustez e estabilidade | Primeiro passo, o limiar: **feito e entregue** (PR #5). Falta o modelo embutido; o bagging só se o `speed_hazard` ficar |
 | 6. Falhas na largada | **Feito e entregue** (PR #6) |
 | 7. Um perfil físico de velocidade | Feito, **não entregue** (PR #5): fica no código, desligado. O modelo de velocidade com gradient boosting que ele tentou igualar foi descartado (ele piorou o modelo do Caminho 4) |
@@ -353,7 +352,7 @@ os resultados em [experiments/README.md](../experiments/README.md).
 
 | Item | Por que importa | Esforço |
 |---|---|---|
-| Criar a tag da versão final antes do prazo: a tag publica a imagem, e o `tool/README.md` precisa apontar para ela. A `v1.0.0` está pública no ghcr.io desde 17 dez; a `v1.0.1` põe a licença dentro da imagem (passos na seção *Publishing the image* do README) | a submissão aponta para uma imagem pronta | minutos |
+| Criar a tag da versão final antes do prazo: a tag publica a imagem, e o `tool/README.md` precisa apontar para ela. A `v1.0.0` e a `v1.0.1`, que leva a licença, estão públicas no ghcr.io desde 17 dez (passos na seção *Publishing the image* do README) | a submissão aponta para uma imagem pronta | minutos |
 | Atualizar a descrição do PR #2 no GitHub | já foi mergeado, mas a descrição ainda diz que a estratégia sempre responde `-1` (cosmético) | minutos |
 
 ---
@@ -415,8 +414,8 @@ de 0,25), e 41 % das falhas encontradas ficam a até ±5 pontos.
 
 Feito em 14/12 (PRs #6 e #5): o `speed_hazard` como padrão da imagem, o
 Caminho 6, o Caminho 7 (não entregue) e o primeiro passo do Caminho 5. Feito
-em 15/12, como experimentos na branch `feat/more-training-data`: o Caminho 4 e
-um diagnóstico do Caminho 2 (detalhes abaixo). O resto, ordenado pelo ganho
+em 15/12, como experimentos (PR #8, não entregues): o Caminho 4 e um
+diagnóstico do Caminho 2 (detalhes abaixo). O resto, ordenado pelo ganho
 esperado em relação ao esforço, com o que já medimos:
 
 | # | Passo | Evidência até agora | Ganho esperado | Esforço | Risco |
@@ -689,7 +688,7 @@ aprendíveis, mas o modelo de hazard com boosting já sabe o que eles dizem.
 | Semana | Foco |
 |---|---|
 | 13 dez | **Feito:** a base (PRs #1–#3); Caminho 1, entregue como `speed_hazard` (PR #4). Diagnósticos para os próximos passos. |
-| 14–20 dez | **Feito:** `speed_hazard` como padrão da imagem; Caminho 6 (largada); Caminho 7 (perfil físico de velocidade, não entregue); primeiro passo do Caminho 5, o limiar (PRs #6 e #5); o Caminho 4 e o diagnóstico do Caminho 2 (experimentos, branch `feat/more-training-data`); o nome, CurveCut, a imagem no ghcr.io, a licença (GPL-3.0-or-later) e os autores no README (17 dez). **Próximo:** as decisões do time sobre o modelo do Caminho 4 (regras, quais estradas, tempo de resposta). |
+| 14–20 dez | **Feito:** `speed_hazard` como padrão da imagem; Caminho 6 (largada); Caminho 7 (perfil físico de velocidade, não entregue); primeiro passo do Caminho 5, o limiar (PRs #6 e #5); o Caminho 4 e o diagnóstico do Caminho 2 (experimentos, PR #8); o nome, CurveCut, a imagem no ghcr.io (`v1.0.1`), a licença (GPL-3.0-or-later) e os autores no README (17 dez). **Próximo:** as decisões do time sobre o modelo do Caminho 4 (regras, quais estradas, tempo de resposta). |
 | 21–27 dez | Se o time disser sim: entregar o modelo do Caminho 4 (avaliador das árvores em numpy, modelo e limiar embutidos, testes, rodada oficial). Se não: o `speed_hazard` fica, e o tempo vai para o Caminho 3 e o resto do Caminho 5. |
 | 28 dez – 3 jan | O resto do Caminho 5 (pesos embutidos; o modelo do Caminho 4 no limiar OOB 0,25). Uma ideia rumo aos 80 % (entradas melhores para o modelo com boosting), se der tempo. |
 | 4–10 jan | Caminho 3 se der tempo. Congelamento das features, gerar de novo os pesos embutidos, validação cruzada final e rodada oficial. |

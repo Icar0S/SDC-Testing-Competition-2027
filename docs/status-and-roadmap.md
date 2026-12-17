@@ -4,11 +4,10 @@
 versions say the same thing; update them together.*
 
 *Last updated: 2026-12-17, with the tool's name, CurveCut, its image on
-ghcr.io, its licence, GPL-3.0, and its authors (open items, section 2). The
-rest is as of
-2026-12-15, with everything on `main` after PR #7, plus Path 4
-and a probe of Path 2 on the branch `feat/more-training-data` (experiments
-only, nothing shipped). Unless stated otherwise, numbers are on SensoDat
+ghcr.io (`v1.0.1`), its licence, GPL-3.0, and its authors (open items,
+section 2). The rest is as of 2026-12-15, with everything on `main` after
+PR #8, which brought Path 4 and a probe of Path 2 (experiments only, nothing
+shipped). Unless stated otherwise, numbers are on SensoDat
 `campaign_11_frenetic` with the default OOB threshold 0.5.*
 
 This page answers three questions: what we are building, where we stand, and
@@ -58,8 +57,8 @@ which next steps can bring us closest to the best possible tool.
 
 ## Our progress so far
 
-All of this but the last row is on `main` (PRs #1 to #6); the repository
-started on 10 Dec.
+All of this is on `main` (PRs #1 to #8); the last row is an experiment, not
+shipped in the image. The repository started on 10 Dec.
 The numbers are 5-fold cross-validation over 5 seeds at OOB threshold 0.5, for
 the best strategy of each stage (`curve_danger` in the base, `speed_hazard`
 after it). The official evaluator trains and tests on the same 866 tests, so
@@ -71,7 +70,7 @@ its numbers are slightly optimistic.
 | 13 Dec | #4 | Path 1: `speed_hazard`, with the car's predicted speed | 72.1 % | 7 points | 28.2 % | 74.2 % |
 | 14 Dec | #6 | `speed_hazard` as the image default; the probes and this roadmap; Path 6, the road start | 72.9 % | 6.8 points | 32.6 % | 75.4 % |
 | 14 Dec | #5 | Path 5's first step: the calibrated threshold; Path 7, the physics profile (not shipped) | **73.4 %** | **6.6 points** | 32.3 % | 75.1 % |
-| *not merged* | *branch* | *Path 4: a gradient boosting hazard model pre-trained on the other Frenetic collections (candidate, not shipped)* | *78.5 %* | *3.0 points* | *59.7 %* | *not run* |
+| 15 Dec | #8 | *Path 4: a gradient boosting hazard model pre-trained on the other Frenetic collections (candidate, not shipped)* | *78.5 %* | *3.0 points* | *59.7 %* | *not run* |
 
 * **Since the base:** +2.8 points of right decisions, the median distance down
   from 11 to 6.6 points, and the failing tests answered within ±10 points
@@ -88,7 +87,7 @@ The paths of the roadmap:
 | 1. Better per-point inputs (the car's speed) | **Done and shipped** (PR #4) |
 | 2. Extremes of the lateral drift | Probed with Path 4's roads: **stopped** (no gain on top of Path 4's best model) |
 | 3. A model of "where" inside the failing curve | Open, if time allows |
-| 4. More training data | **Done** (branch `feat/more-training-data`): a pre-trained gradient boosting hazard model, +5.1 points. **Not shipped yet:** team decisions first |
+| 4. More training data | **Done** (PR #8, in `experiments/`): a pre-trained gradient boosting hazard model, +5.1 points. **Not shipped yet:** team decisions first |
 | 5. Robustness and stability | First step, the threshold: **done and shipped** (PR #5). The built-in model remains; bagging only if `speed_hazard` stays |
 | 6. Failures at the road start | **Done and shipped** (PR #6) |
 | 7. A physics speed profile | Done, **not shipped** (PR #5): it stays in the code, off. The gradient boosting speed model it tried to match is dropped (it made Path 4's model worse) |
@@ -334,7 +333,7 @@ their results in [experiments/README.md](../experiments/README.md).
 
 | Item | Why it matters | Effort |
 |---|---|---|
-| Tag the final version before the deadline: the tag publishes the image, and `tool/README.md` must link it. `v1.0.0` is public on ghcr.io since 17 Dec; `v1.0.1` adds the licence to the image (steps in the README's *Publishing the image*) | the submission links a pre-built image | minutes |
+| Tag the final version before the deadline: the tag publishes the image, and `tool/README.md` must link it. `v1.0.0` and `v1.0.1`, which carries the licence, are public on ghcr.io since 17 Dec (steps in the README's *Publishing the image*) | the submission links a pre-built image | minutes |
 | Update the PR #2 description on GitHub | it is merged, but its description still says the strategy always answers `-1` (cosmetic) | minutes |
 
 ---
@@ -396,8 +395,8 @@ failures, 67 false alarms; 58 of the misses have P(fail) below 0.25), and
 
 Done on 14 Dec (PRs #6 and #5): `speed_hazard` as the image default, Path 6,
 Path 7 (not shipped) and the first step of Path 5. Done on 15 Dec, as
-experiments on the branch `feat/more-training-data`: Path 4 and a probe of
-Path 2 (details below). The rest, ranked by expected gain for the effort, with
+experiments (PR #8, not shipped): Path 4 and a probe of Path 2 (details
+below). The rest, ranked by expected gain for the effort, with
 what we already measured:
 
 | # | Step | Evidence so far | Expected gain | Effort | Risk |
@@ -658,7 +657,7 @@ but the boosted hazard model already knows what they tell.
 | Week | Focus |
 |---|---|
 | 13 Dec | **Done:** the base (PRs #1–#3); Path 1, shipped as `speed_hazard` (PR #4). Probes for the next steps. |
-| 14–20 Dec | **Done:** `speed_hazard` as the image default; Path 6 (road start); Path 7 (physics speed profile, not shipped); Path 5's first step, the threshold (PRs #6 and #5); Path 4 and the probe of Path 2 (experiments, branch `feat/more-training-data`); the name, CurveCut, the image on ghcr.io, the licence (GPL-3.0-or-later) and the authors in the README (17 Dec). **Next:** the team decisions on Path 4's model (rules, which roads, answer time). |
+| 14–20 Dec | **Done:** `speed_hazard` as the image default; Path 6 (road start); Path 7 (physics speed profile, not shipped); Path 5's first step, the threshold (PRs #6 and #5); Path 4 and the probe of Path 2 (experiments, PR #8); the name, CurveCut, the image on ghcr.io (`v1.0.1`), the licence (GPL-3.0-or-later) and the authors in the README (17 Dec). **Next:** the team decisions on Path 4's model (rules, which roads, answer time). |
 | 21–27 Dec | If the team says yes: ship Path 4's model (numpy tree evaluator, built-in model and threshold, tests, official run). If not: `speed_hazard` stays, and the time goes to Path 3 and the rest of Path 5. |
 | 28 Dec – 3 Jan | The rest of Path 5 (built-in weights; Path 4's model at OOB threshold 0.25). One idea toward 80 % (better inputs for the boosted model) if time allows. |
 | 4–10 Jan | Path 3 if time allows. Feature freeze, regenerate built-in weights, final CV and official run. |

@@ -274,7 +274,7 @@ To draw one test (lane, trajectory, observed and predicted OOB point) as a PNG:
 - [x] Self-contained **`tool/`** directory with its own `Dockerfile`
 - [x] **`LICENSE.md`** in `tool/`: GPL-3.0, the license of the competition repository (see [License](#license))
 - [x] Tool name: **CurveCut** (`TOOL_NAME` in `tool/src/sdc_minimizer/config.py`)
-- [x] **Pre-built image** on ghcr.io, public, linked in `tool/README.md` (`v1.0.0` since 17 Dec; tag the final version before the deadline, see [Publishing the image](#publishing-the-image))
+- [x] **Pre-built image** on ghcr.io, public, linked in `tool/README.md` (`v1.0.1`, with the license inside, since 17 Dec; tag the final version before the deadline, see [Publishing the image](#publishing-the-image))
 - [x] Authors listed ([Authors](#authors))
 - [ ] GPU: not used yet. If a model needs it, switch the base image (see the note in `tool/Dockerfile`)
 
