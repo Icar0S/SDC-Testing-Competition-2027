@@ -10,8 +10,8 @@ so the test can be cut there.
 ## Pre-built image
 
 ```bash
-docker pull ghcr.io/icar0s/curvecut:v1.0.0
-docker run --rm --net=host ghcr.io/icar0s/curvecut:v1.0.0   # serves gRPC on port 50051
+docker pull ghcr.io/icar0s/curvecut:v1.0.1
+docker run --rm --net=host ghcr.io/icar0s/curvecut:v1.0.1   # serves gRPC on port 50051
 ```
 
 Each version is published once, from the git tag of the same name. `latest`
@@ -89,6 +89,16 @@ working name (`server.py` is the gRPC entry point, `strategies/` holds the
 algorithms). Development happens in the parent
 repository, which also contains the evaluation harness and documentation.
 
-License: MIT, see [LICENSE.md](LICENSE.md). The stubs in
-`src/sdc_minimizer/generated/` are generated from the competition's
-`interface_2027.proto` (GPL-3.0).
+License: GPL-3.0-or-later, see [LICENSE.md](LICENSE.md); the image carries a
+copy in `/app/LICENSE.md`. It is the license of the competition repository,
+whose `interface_2027.proto` generates the stubs in
+`src/sdc_minimizer/generated/`. Copyright (C) 2026 the CurveCut authors.
+
+## Authors
+
+* Icaro Santos de Oliveira, Universidade Estadual do Ceará (UECE), Brazil,
+  icaro.santos@aluno.uece.br
+* Ismayle Santos, Universidade Estadual do Ceará (UECE), Brazil,
+  ismayle.santos@uece.br
+
+Contact for the tool: Icaro Santos de Oliveira, icarooliveira.santos23@gmail.com.

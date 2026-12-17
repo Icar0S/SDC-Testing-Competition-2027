@@ -952,7 +952,9 @@ Every cell is better than `base` in all 5 seeds.
   image, and `Minimize` may come without `Initialize`.
 * **Team decisions:**
   1. SensoDat and the upstream repository are GPL-3.0. Can a model trained on
-     SensoDat ship in our image, and under which licence?
+     SensoDat ship in our image, and under which licence? *Settled on 17 Dec:
+     the tool is GPL-3.0-or-later too, so the model ships under SensoDat's own
+     licence.*
   2. [competition-rules.md](../docs/competition-rules.md) says nothing about
      models trained on other data; we do not guess what the organizers allow.
   3. Frenetic roads only (the best on Frenetic roads) or all collections

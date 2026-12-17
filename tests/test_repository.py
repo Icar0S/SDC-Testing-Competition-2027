@@ -77,3 +77,15 @@ def test_image_name_is_the_tool_name_in_lower_case():
     assert f'IMAGE=ghcr.io/${{GITHUB_REPOSITORY_OWNER,,}}/{image}"' in workflow
     assert re.findall(r"^IMAGE\s*\?=\s*(\S+)", makefile, re.MULTILINE) == [f"{image}:latest"]
     assert f"docker pull ghcr.io/icar0s/{image}:v{__version__}" in readme
+
+
+def test_one_license_in_pyproject_image_and_license_file():
+    # GPL-3.0, like the competition repository and SensoDat; the image carries the text.
+    project = tomllib.loads((ROOT / "tool" / "pyproject.toml").read_text(encoding="utf-8"))
+    dockerfile = (ROOT / "tool" / "Dockerfile").read_text(encoding="utf-8")
+    text = (ROOT / "LICENSE.md").read_text(encoding="utf-8")
+    license_id = project["project"]["license"]
+    assert license_id.startswith("GPL-3.0")
+    assert re.findall(r'org\.opencontainers\.image\.licenses="([^"]+)"', dockerfile) == [license_id]
+    assert re.search(r"^COPY LICENSE\.md ", dockerfile, re.MULTILINE)
+    assert "GNU GENERAL PUBLIC LICENSE" in text and "Version 3, 29 June 2007" in text

@@ -19,6 +19,9 @@
 # Pinned by tag *and* digest so every build starts from the same bytes.
 FROM python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
+LABEL org.opencontainers.image.title="CurveCut" \
+      org.opencontainers.image.licenses="GPL-3.0-or-later"
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
@@ -32,6 +35,8 @@ WORKDIR /app
 COPY requirements.lock ./
 RUN pip install --require-hashes --no-deps -r requirements.lock
 
+# The GPL asks that the licence travel with the code.
+COPY LICENSE.md ./
 COPY src ./src
 # Precompile as root (the runtime user cannot write here), then add that user.
 RUN python -m compileall -q src \

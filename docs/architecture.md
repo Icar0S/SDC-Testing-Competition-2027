@@ -133,9 +133,11 @@ and the default command is `serve`. The build context is `tool/`, so the
 ignored. `make docker-check-offline` runs the image with `--network none` and
 calls the RPCs from inside the container.
 
-**No GPL code copied.** The upstream repository is GPL-3.0. Instead of copying
-its evaluator into our tests, `evaluation/ground_truth.py` imports it from a
-local clone (`.cache/upstream/`) at run time. That process must not import our
+**Upstream code is imported, not copied.** Instead of copying the official
+evaluator into our tests, `evaluation/ground_truth.py` imports it from a local
+clone (`.cache/upstream/`) at run time, so the check always runs against the
+evaluator's current code. (Both repositories are GPL-3.0 now, so the license is
+no longer the reason.) That process must not import our
 own generated stubs: both define message types with the same names, and protobuf
 refuses duplicate definitions.
 

@@ -3,8 +3,9 @@
 *Em português: [status-and-roadmap.pt-BR.md](status-and-roadmap.pt-BR.md). Both
 versions say the same thing; update them together.*
 
-*Last updated: 2026-12-17, with the tool's name, CurveCut, and the workflow
-that publishes its image (open items, section 2). The rest is as of
+*Last updated: 2026-12-17, with the tool's name, CurveCut, its image on
+ghcr.io, its licence, GPL-3.0, and its authors (open items, section 2). The
+rest is as of
 2026-12-15, with everything on `main` after PR #7, plus Path 4
 and a probe of Path 2 on the branch `feat/more-training-data` (experiments
 only, nothing shipped). Unless stated otherwise, numbers are on SensoDat
@@ -46,10 +47,9 @@ which next steps can bring us closest to the best possible tool.
   models at most 78.8 %. A probe of Path 2 (the car's margin to the lane edge,
   learned from the same roads) did not add to the best model.
 * **Best next steps, in order** (details in [section 4](#4-next-steps)):
-  1. ship Path 4's model: team decisions first (the licence of a model
-     trained on SensoDat, what the rules allow, which roads, how much answer
-     time), then a numpy evaluator of the trees, so the image needs no
-     scikit-learn;
+  1. ship Path 4's model: team decisions first (what the rules allow, which
+     roads, how much answer time; the licence is settled), then a numpy
+     evaluator of the trees, so the image needs no scikit-learn;
   2. toward 80 %: better inputs for the boosted model (each input tried so far
      moved the AUC by less than 0.01; it needs +0.025);
   3. the rest of Path 5 before the freeze: the built-in model and threshold.
@@ -302,7 +302,7 @@ their results in [experiments/README.md](../experiments/README.md).
 * It lives in MongoDB (`make sensodat-up`) and in a 4 MB local cache file used
   by every evaluation command.
 
-#### Automated checks: 159 unit tests (`make test`, about 15 s)
+#### Automated checks: 160 unit tests (`make test`, about 15 s)
 
 | File | Tests | What it protects |
 |---|---|---|
@@ -317,14 +317,14 @@ their results in [experiments/README.md](../experiments/README.md).
 | `test_metrics.py` | 7 | every metric on a hand-computed example; edge cases; CSV; parsing the official evaluator's output |
 | `test_converters.py` | 6 | proto ↔ domain conversion, float32 rounding, point order |
 | `test_dataset.py` | 6 | MongoDB document mapping, cache round trip, cross-validation splits |
-| `test_repository.py` | 8 | licence copy in `tool/`, the vendored `.proto` matches upstream, stubs import, pinned and locked runtime deps, no MongoDB in the server path, one default strategy in `config.py`, `tool/Dockerfile`, the `Makefile` and `tool/README.md`; one version in `tool/pyproject.toml` and `__version__`; one image name (`TOOL_NAME` in lower case) in the publish workflow, the `Makefile` and `tool/README.md` |
+| `test_repository.py` | 9 | licence copy in `tool/`, the vendored `.proto` matches upstream, stubs import, pinned and locked runtime deps, no MongoDB in the server path, one default strategy in `config.py`, `tool/Dockerfile`, the `Makefile` and `tool/README.md`; one version in `tool/pyproject.toml` and `__version__`; one image name (`TOOL_NAME` in lower case) in the publish workflow, the `Makefile` and `tool/README.md`; one licence (the GPL-3.0 text) in `tool/pyproject.toml`, the image's label and `LICENSE.md`, which the image copies |
 
 #### End-to-end checks
 
 | Command | What it proves |
 |---|---|
 | `make selfcheck` | the server answers `Name`, `Minimize` before and after `Initialize`, and an empty road, in-process |
-| `make docker-check-offline` | the image works with `--network none`; gRPC calls from inside the container succeed |
+| `make docker-check-offline` | the image works with `--network none`; gRPC calls from inside the container succeed; the image carries `LICENSE.md` |
 | `make verify-ground-truth` | our labels equal the official evaluator's on every test |
 | `make eval-official` | the real evaluator completes `name`, `initialize`, `minimize --evaluation` against the running image |
 | CI | all of the above that need no dataset, on every push |
@@ -334,8 +334,7 @@ their results in [experiments/README.md](../experiments/README.md).
 
 | Item | Why it matters | Effort |
 |---|---|---|
-| Publish the image: push the tag `v1.0.0`, make the package public once, and pull it without logging in. The workflow (`publish-image.yml`) and the link in `tool/README.md` were added on 17 Dec; the steps are in the README's *Publishing the image* | required by the submission rules | minutes |
-| Licence decision (ours MIT, upstream GPL-3.0) and team names in the README | submission and paper | team |
+| Tag the final version before the deadline: the tag publishes the image, and `tool/README.md` must link it. `v1.0.0` is public on ghcr.io since 17 Dec; `v1.0.1` adds the licence to the image (steps in the README's *Publishing the image*) | the submission links a pre-built image | minutes |
 | Update the PR #2 description on GitHub | it is merged, but its description still says the strategy always answers `-1` (cosmetic) | minutes |
 
 ---
@@ -403,7 +402,7 @@ what we already measured:
 
 | # | Step | Evidence so far | Expected gain | Effort | Risk |
 |---|---|---|---|---|---|
-| 1 | **Ship Path 4's pre-trained model** | 78.5 % right decisions, +5.1 points, better in all 5 seeds; median distance 3.0; 60 % of failing tests within ±10 | about +5 points of right decisions | first four team decisions (licence, rules, which collections, answer time); then 2–3 days: a numpy tree evaluator with tests, the built-in model and threshold in the image | medium: the decisions; answers take about 7 ms (one model) to 85 ms (8 models) instead of 1.5 ms |
+| 1 | **Ship Path 4's pre-trained model** | 78.5 % right decisions, +5.1 points, better in all 5 seeds; median distance 3.0; 60 % of failing tests within ±10 | about +5 points of right decisions | first three team decisions (rules, which collections, answer time; the licence is settled); then 2–3 days: a numpy tree evaluator with tests, the built-in model and threshold in the image | medium: the decisions; answers take about 7 ms (one model) to 85 ms (8 models) instead of 1.5 ms |
 | 2 | **Toward 80 %: better inputs for the boosted model** | 80 % needs AUC 0.865, the best is 0.840; the road context gave at most +0.006, the margin of Path 2 +0.002 | unknown; each input so far moved the AUC by less than 0.01 | 2–3 days per idea | high |
 | 3 | **Path 5, the rest: the built-in model** | without `Initialize`, `speed_hazard` answers with `curve_danger`'s built-in model; Path 4's model would be built in already | sensible answers without `Initialize` | half a day | low |
 | 4 | **Path 3: a "where" model inside the failing curve** | 15 % of found failures are more than 20 points off; 41 % within ±5 (with `speed_hazard`; Path 4's model already halves the median distance) | more answers within ±5 | 2–3 days | medium |
@@ -435,9 +434,9 @@ smaller than Path 4's.
   image with its fixed speed model. `Initialize` only chooses the threshold on
   the competition's tests; without it, a built-in threshold answers.
 * **Team decisions first:**
-  1. **Licence:** SensoDat and the upstream repository are GPL-3.0. Can a
-     model trained on SensoDat ship in our image (ours is MIT), and under which
-     licence?
+  1. **Licence: settled on 17 Dec.** SensoDat and the upstream repository
+     are GPL-3.0, and so is our tool now (GPL-3.0-or-later), so a model
+     trained on SensoDat ships under SensoDat's own licence.
   2. **Rules:** [competition-rules.md](competition-rules.md) says nothing about
      models trained on other data. We do not guess what the organizers allow:
      the team decides, and the paper says which collections the model saw.
@@ -659,7 +658,7 @@ but the boosted hazard model already knows what they tell.
 | Week | Focus |
 |---|---|
 | 13 Dec | **Done:** the base (PRs #1–#3); Path 1, shipped as `speed_hazard` (PR #4). Probes for the next steps. |
-| 14–20 Dec | **Done:** `speed_hazard` as the image default; Path 6 (road start); Path 7 (physics speed profile, not shipped); Path 5's first step, the threshold (PRs #6 and #5); Path 4 and the probe of Path 2 (experiments, branch `feat/more-training-data`); the name, CurveCut, and the workflow that publishes the image (17 Dec). **Next:** the team decisions on Path 4's model (licence, rules, which roads, answer time). |
+| 14–20 Dec | **Done:** `speed_hazard` as the image default; Path 6 (road start); Path 7 (physics speed profile, not shipped); Path 5's first step, the threshold (PRs #6 and #5); Path 4 and the probe of Path 2 (experiments, branch `feat/more-training-data`); the name, CurveCut, the image on ghcr.io, the licence (GPL-3.0-or-later) and the authors in the README (17 Dec). **Next:** the team decisions on Path 4's model (rules, which roads, answer time). |
 | 21–27 Dec | If the team says yes: ship Path 4's model (numpy tree evaluator, built-in model and threshold, tests, official run). If not: `speed_hazard` stays, and the time goes to Path 3 and the rest of Path 5. |
 | 28 Dec – 3 Jan | The rest of Path 5 (built-in weights; Path 4's model at OOB threshold 0.25). One idea toward 80 % (better inputs for the boosted model) if time allows. |
 | 4–10 Jan | Path 3 if time allows. Feature freeze, regenerate built-in weights, final CV and official run. |

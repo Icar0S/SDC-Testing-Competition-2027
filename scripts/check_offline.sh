@@ -8,6 +8,7 @@
 #   3. From inside that same container, call Name and Minimize over gRPC.
 #   4. Run the in-process self-check (Name, Initialize, Minimize) in a second
 #      `--network none` container.
+#   5. Confirm that the image carries its license (/app/LICENSE.md).
 set -euo pipefail
 export MSYS_NO_PATHCONV=1  # keep Git Bash on Windows from rewriting arguments
 
@@ -37,6 +38,11 @@ docker exec "${NAME}" python -m sdc_minimizer selfcheck --target localhost:50051
 
 echo "==> In-process self-check in a fresh --network none container:"
 docker run --rm --network none "${IMAGE}" selfcheck
+
+echo "==> The image carries its license:"
+docker exec "${NAME}" test -s /app/LICENSE.md \
+    || { echo "    ERROR: /app/LICENSE.md is missing from the image"; exit 1; }
+echo "    /app/LICENSE.md is present"
 
 echo "==> Server log:"
 docker logs "${NAME}" 2>&1 | sed 's/^/    /'

@@ -9,9 +9,9 @@ them to executions and can **verify** them against the upstream evaluator::
     make verify-ground-truth
     # = bash scripts/fetch_upstream.sh && uv run python -m evaluation.ground_truth verify
 
-Why verify against upstream code instead of copying it into our tests? The
-upstream repository is GPL-3.0 and ours is MIT, so we import it from a local
-clone at run time instead of vendoring it.
+Why verify against upstream code instead of copying it into our tests? We
+import it from a local clone at run time, so the check always runs against the
+evaluator's current code, not against a copy that may fall behind.
 
 Important: this module must not import ``sdc_minimizer.generated``. The
 upstream evaluator registers protobuf messages with the same names, and protobuf

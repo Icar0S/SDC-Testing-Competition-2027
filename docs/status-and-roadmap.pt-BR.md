@@ -3,8 +3,9 @@
 *In English: [status-and-roadmap.md](status-and-roadmap.md). As duas versões
 dizem a mesma coisa; atualize as duas juntas.*
 
-*Última atualização: 2026-12-17, com o nome da ferramenta, CurveCut, e o
-workflow que publica a imagem dela (pendências, seção 2). O resto é de
+*Última atualização: 2026-12-17, com o nome da ferramenta, CurveCut, a
+imagem dela no ghcr.io, a licença, GPL-3.0, e os autores (pendências, seção
+2). O resto é de
 2026-12-15, com tudo no `main` depois do PR #7, mais o
 Caminho 4 e um diagnóstico do Caminho 2 na branch `feat/more-training-data`
 (só experimentos, nada entregue). Salvo indicação, os números são do SensoDat
@@ -52,10 +53,10 @@ possível.
   estradas) não acrescentou nada ao melhor modelo.
 * **Melhores próximos passos, em ordem** (detalhes na
   [seção 4](#4-próximos-passos)):
-  1. entregar o modelo do Caminho 4: primeiro as decisões do time (a licença
-     de um modelo treinado no SensoDat, o que as regras permitem, quais
-     estradas, quanto tempo de resposta), depois um avaliador das árvores em
-     numpy, para a imagem não precisar do scikit-learn;
+  1. entregar o modelo do Caminho 4: primeiro as decisões do time (o que as
+     regras permitem, quais estradas, quanto tempo de resposta; a licença já
+     está decidida), depois um avaliador das árvores em numpy, para a imagem
+     não precisar do scikit-learn;
   2. rumo aos 80 %: entradas melhores para o modelo com boosting (cada entrada
      testada até agora mexeu o AUC em menos de 0,01; faltam +0,025);
   3. o resto do Caminho 5 antes do congelamento: o modelo e o limiar
@@ -320,7 +321,7 @@ os resultados em [experiments/README.md](../experiments/README.md).
 * Ele fica no MongoDB (`make sensodat-up`) e num arquivo de cache local de 4 MB
   usado por todos os comandos de avaliação.
 
-#### Checagens automáticas: 159 testes unitários (`make test`, cerca de 15 s)
+#### Checagens automáticas: 160 testes unitários (`make test`, cerca de 15 s)
 
 | Arquivo | Testes | O que protege |
 |---|---|---|
@@ -335,14 +336,14 @@ os resultados em [experiments/README.md](../experiments/README.md).
 | `test_metrics.py` | 7 | cada métrica num exemplo calculado à mão; casos de borda; CSV; leitura da saída do avaliador oficial |
 | `test_converters.py` | 6 | conversão proto ↔ domínio, arredondamento float32, ordem dos pontos |
 | `test_dataset.py` | 6 | mapeamento dos documentos do MongoDB, ida e volta do cache, divisões da validação cruzada |
-| `test_repository.py` | 8 | cópia da licença em `tool/`, o `.proto` copiado bate com o oficial, os stubs importam, dependências de execução fixadas e travadas, nada de MongoDB no caminho do servidor, uma só estratégia padrão em `config.py`, `tool/Dockerfile`, no `Makefile` e no `tool/README.md`; uma só versão no `tool/pyproject.toml` e no `__version__`; um só nome de imagem (o `TOOL_NAME` em minúsculas) no workflow de publicação, no `Makefile` e no `tool/README.md` |
+| `test_repository.py` | 9 | cópia da licença em `tool/`, o `.proto` copiado bate com o oficial, os stubs importam, dependências de execução fixadas e travadas, nada de MongoDB no caminho do servidor, uma só estratégia padrão em `config.py`, `tool/Dockerfile`, no `Makefile` e no `tool/README.md`; uma só versão no `tool/pyproject.toml` e no `__version__`; um só nome de imagem (o `TOOL_NAME` em minúsculas) no workflow de publicação, no `Makefile` e no `tool/README.md`; uma só licença (o texto da GPL-3.0) no `tool/pyproject.toml`, no rótulo da imagem e no `LICENSE.md`, que a imagem copia |
 
 #### Checagens de ponta a ponta
 
 | Comando | O que prova |
 |---|---|
 | `make selfcheck` | o servidor responde `Name`, `Minimize` antes e depois do `Initialize`, e uma estrada vazia, no próprio processo |
-| `make docker-check-offline` | a imagem funciona com `--network none`; as chamadas gRPC de dentro do container funcionam |
+| `make docker-check-offline` | a imagem funciona com `--network none`; as chamadas gRPC de dentro do container funcionam; a imagem leva o `LICENSE.md` |
 | `make verify-ground-truth` | nossos rótulos são iguais aos do avaliador em todos os testes |
 | `make eval-official` | o avaliador de verdade completa `name`, `initialize`, `minimize --evaluation` contra a imagem rodando |
 | CI | tudo acima que não precisa do conjunto de dados, a cada push |
@@ -352,8 +353,7 @@ os resultados em [experiments/README.md](../experiments/README.md).
 
 | Item | Por que importa | Esforço |
 |---|---|---|
-| Publicar a imagem: enviar a tag `v1.0.0`, deixar o pacote público uma vez, e baixá-la sem login. O workflow (`publish-image.yml`) e o link no `tool/README.md` entraram em 17 dez; os passos estão na seção *Publishing the image* do README | exigido pelas regras de submissão | minutos |
-| Decisão de licença (a nossa é MIT, a do repositório oficial é GPL-3.0) e nomes da equipe no README | submissão e artigo | equipe |
+| Criar a tag da versão final antes do prazo: a tag publica a imagem, e o `tool/README.md` precisa apontar para ela. A `v1.0.0` está pública no ghcr.io desde 17 dez; a `v1.0.1` põe a licença dentro da imagem (passos na seção *Publishing the image* do README) | a submissão aponta para uma imagem pronta | minutos |
 | Atualizar a descrição do PR #2 no GitHub | já foi mergeado, mas a descrição ainda diz que a estratégia sempre responde `-1` (cosmético) | minutos |
 
 ---
@@ -421,7 +421,7 @@ esperado em relação ao esforço, com o que já medimos:
 
 | # | Passo | Evidência até agora | Ganho esperado | Esforço | Risco |
 |---|---|---|---|---|---|
-| 1 | **Entregar o modelo pré-treinado do Caminho 4** | 78,5 % de decisões certas, +5,1 pontos, melhor nas 5 seeds; distância mediana de 3,0; 60 % dos testes com falha a até ±10 | cerca de +5 pontos de decisões certas | primeiro quatro decisões do time (licença, regras, quais coleções, tempo de resposta); depois 2–3 dias: um avaliador das árvores em numpy com testes, o modelo e o limiar embutidos na imagem | médio: as decisões; as respostas levam de cerca de 7 ms (um modelo) a 85 ms (8 modelos), em vez de 1,5 ms |
+| 1 | **Entregar o modelo pré-treinado do Caminho 4** | 78,5 % de decisões certas, +5,1 pontos, melhor nas 5 seeds; distância mediana de 3,0; 60 % dos testes com falha a até ±10 | cerca de +5 pontos de decisões certas | primeiro três decisões do time (regras, quais coleções, tempo de resposta; a licença já está decidida); depois 2–3 dias: um avaliador das árvores em numpy com testes, o modelo e o limiar embutidos na imagem | médio: as decisões; as respostas levam de cerca de 7 ms (um modelo) a 85 ms (8 modelos), em vez de 1,5 ms |
 | 2 | **Rumo aos 80 %: entradas melhores para o modelo com boosting** | 80 % exige AUC 0,865, o melhor tem 0,840; o contexto da estrada deu no máximo +0,006, a margem do Caminho 2 +0,002 | desconhecido; cada entrada até agora mexeu o AUC em menos de 0,01 | 2–3 dias por ideia | alto |
 | 3 | **Caminho 5, o resto: o modelo embutido** | sem `Initialize`, o `speed_hazard` responde com o modelo embutido do `curve_danger`; o modelo do Caminho 4 já viria embutido | respostas sensatas sem `Initialize` | meio dia | baixo |
 | 4 | **Caminho 3: um modelo de "onde" dentro da curva que falha** | 15 % das falhas encontradas ficam a mais de 20 pontos; 41 % a até ±5 (com o `speed_hazard`; o modelo do Caminho 4 já corta a distância mediana pela metade) | mais respostas a até ±5 | 2–3 dias | médio |
@@ -453,9 +453,9 @@ piorou o AUC (0,822 contra 0,837), e o ganho dele com o modelo logístico
   `Initialize` só escolhe o limiar nos testes da competição; sem ele, responde
   um limiar embutido.
 * **Primeiro, as decisões do time:**
-  1. **Licença:** o SensoDat e o repositório de origem são GPL-3.0. Um modelo
-     treinado no SensoDat pode ir na nossa imagem (a nossa é MIT), e sob qual
-     licença?
+  1. **Licença: decidida em 17 dez.** O SensoDat e o repositório de origem
+     são GPL-3.0, e a nossa ferramenta agora também (GPL-3.0-or-later), então
+     um modelo treinado no SensoDat vai sob a própria licença do SensoDat.
   2. **Regras:** o [competition-rules.md](competition-rules.md) não diz nada
      sobre modelos treinados com outros dados. Não vamos adivinhar o que os
      organizadores permitem: o time decide, e o artigo diz quais coleções o
@@ -689,7 +689,7 @@ aprendíveis, mas o modelo de hazard com boosting já sabe o que eles dizem.
 | Semana | Foco |
 |---|---|
 | 13 dez | **Feito:** a base (PRs #1–#3); Caminho 1, entregue como `speed_hazard` (PR #4). Diagnósticos para os próximos passos. |
-| 14–20 dez | **Feito:** `speed_hazard` como padrão da imagem; Caminho 6 (largada); Caminho 7 (perfil físico de velocidade, não entregue); primeiro passo do Caminho 5, o limiar (PRs #6 e #5); o Caminho 4 e o diagnóstico do Caminho 2 (experimentos, branch `feat/more-training-data`); o nome, CurveCut, e o workflow que publica a imagem (17 dez). **Próximo:** as decisões do time sobre o modelo do Caminho 4 (licença, regras, quais estradas, tempo de resposta). |
+| 14–20 dez | **Feito:** `speed_hazard` como padrão da imagem; Caminho 6 (largada); Caminho 7 (perfil físico de velocidade, não entregue); primeiro passo do Caminho 5, o limiar (PRs #6 e #5); o Caminho 4 e o diagnóstico do Caminho 2 (experimentos, branch `feat/more-training-data`); o nome, CurveCut, a imagem no ghcr.io, a licença (GPL-3.0-or-later) e os autores no README (17 dez). **Próximo:** as decisões do time sobre o modelo do Caminho 4 (regras, quais estradas, tempo de resposta). |
 | 21–27 dez | Se o time disser sim: entregar o modelo do Caminho 4 (avaliador das árvores em numpy, modelo e limiar embutidos, testes, rodada oficial). Se não: o `speed_hazard` fica, e o tempo vai para o Caminho 3 e o resto do Caminho 5. |
 | 28 dez – 3 jan | O resto do Caminho 5 (pesos embutidos; o modelo do Caminho 4 no limiar OOB 0,25). Uma ideia rumo aos 80 % (entradas melhores para o modelo com boosting), se der tempo. |
 | 4–10 jan | Caminho 3 se der tempo. Congelamento das features, gerar de novo os pesos embutidos, validação cruzada final e rodada oficial. |

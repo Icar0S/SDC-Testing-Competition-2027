@@ -142,11 +142,12 @@ from what one might assume. Re-check them when upstream changes.
    `localhost:27017`); `minimize` defaults to `mongodb://localhost:27017`.
 8. **Python version.** The evaluator pins `numpy==2.5.4`, which needs Python
    3.12 or newer. We use Python 3.12 so our geometry stack matches the evaluator's.
-9. **License.** The upstream repository is GPL-3.0. Our code is MIT
-   ([`LICENSE.md`](../LICENSE.md)). The vendored `.proto` and the stubs generated
-   from it come from the GPL-3.0 repository. We do not copy any other upstream
-   code: ground-truth verification imports the evaluator from a local clone at
-   run time. **The team should confirm the license choice before submitting.**
+9. **License.** The upstream repository is GPL-3.0, with the plain license
+   text and no "only" or "or later" notice. **Team decision (17 Dec):** our
+   tool is GPL-3.0-or-later too ([`LICENSE.md`](../LICENSE.md), the same
+   text), so the vendored `.proto`, the stubs generated from it and our code
+   share one license. We copy no other upstream code: ground-truth
+   verification imports the evaluator from a local clone at run time.
 
 ## SensoDat `campaign_11_frenetic` at a glance
 

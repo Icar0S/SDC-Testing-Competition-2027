@@ -272,10 +272,10 @@ To draw one test (lane, trajectory, observed and predicted OOB point) as a PNG:
 - [x] Works **offline** (`make docker-check-offline` runs it with `--network none`)
 - [x] Everything is baked into the image at build time; the base image is pinned by digest and the dependencies by hash
 - [x] Self-contained **`tool/`** directory with its own `Dockerfile`
-- [x] **`LICENSE.md`** in `tool/` (MIT)
+- [x] **`LICENSE.md`** in `tool/`: GPL-3.0, the license of the competition repository (see [License](#license))
 - [x] Tool name: **CurveCut** (`TOOL_NAME` in `tool/src/sdc_minimizer/config.py`)
-- [ ] **Pre-built image:** the workflow and the link in `tool/README.md` are ready; push the tag `v1.0.0` and make the package public ([Publishing the image](#publishing-the-image))
-- [ ] License confirmed by the team (the upstream repository is GPL-3.0; see [competition rules](docs/competition-rules.md))
+- [x] **Pre-built image** on ghcr.io, public, linked in `tool/README.md` (`v1.0.0` since 17 Dec; tag the final version before the deadline, see [Publishing the image](#publishing-the-image))
+- [x] Authors listed ([Authors](#authors))
 - [ ] GPU: not used yet. If a model needs it, switch the base image (see the note in `tool/Dockerfile`)
 
 ## Publishing the image
@@ -288,31 +288,31 @@ the image from `tool/`, runs the offline check on it, and only then pushes
 
 1. **Set the version.** It is in three places: `tool/pyproject.toml`,
    `tool/src/sdc_minimizer/__init__.py` and the link in `tool/README.md`
-   (now `1.0.0`). For a new release, change all three, run `make lock` and
+   (now `1.0.1`). For a new release, change all three, run `make lock` and
    `make test` (a test checks that they agree), and commit to `main`.
 2. **Wait until CI passes on `main`.**
 3. **Tag that commit and push the tag:**
 
    ```bash
-   git tag v1.0.0
-   git push origin v1.0.0
+   git tag v1.0.1
+   git push origin v1.0.1
    ```
 
    The workflow stops if the tag is not `v` plus the version of step 1.
-4. **First release only: make the package public**, so the organizers can
-   pull it without logging in. On GitHub, open your profile, then
-   *Packages → curvecut → Package settings*. If the package is private,
-   choose *Change visibility → Public* at the bottom of the page.
+4. **First release only (done for `v1.0.0`): make the package public**, so
+   the organizers can pull it without logging in. On GitHub, open your
+   profile, then *Packages → curvecut → Package settings*. If the package is
+   private, choose *Change visibility → Public* at the bottom of the page.
 5. **Check it like the organizers will**, without logging in to ghcr.io:
 
    ```bash
-   docker pull ghcr.io/icar0s/curvecut:v1.0.0
-   make docker-run IMAGE=ghcr.io/icar0s/curvecut:v1.0.0
+   docker pull ghcr.io/icar0s/curvecut:v1.0.1
+   make docker-run IMAGE=ghcr.io/icar0s/curvecut:v1.0.1
    ```
 
 Give the organizers the version tag, never `latest`: `latest` moves with every
-release, while `v1.0.0` stays what we submitted. The workflow's summary page
-also shows the image digest (`@sha256:...`), which names the exact bytes.
+release, while a version tag stays what we submitted. The workflow's summary
+page also shows the image digest (`@sha256:...`), which names the exact bytes.
 
 ## Troubleshooting
 
@@ -331,21 +331,39 @@ also shows the image digest (`@sha256:...`), which names the exact bytes.
 | A shell script fails with `$'\r': command not found` | The file got Windows line endings. Run `git config core.autocrlf false` and check out again; `.gitattributes` forces LF |
 | Paths like `/tmp/x` turn into `C:/Program Files/Git/tmp/x` | Git Bash path conversion. Our scripts set `MSYS_NO_PATHCONV=1`; do the same in your own commands |
 | CI says the stubs or the lock file are stale | Run `make proto` or `make lock` and commit the result |
+| *Publish image* fails with `denied` after every layer says `Pushed` | The repository may not write to the `curvecut` package. In the package's *Package settings*, under *Manage Actions access*, give `SDC-Testing-Competition-2027` the *Write* role, then *Re-run failed jobs* (no new tag needed) |
 
-## Team, license and citation
+## Authors
 
-**Team:** *TODO: names, affiliations, contact.*
+In the order of the tool paper:
 
-**License:** MIT, see [LICENSE.md](LICENSE.md). `proto/interface_2027.proto`,
-and the stubs generated from it, come from the competition repository, which is
-GPL-3.0.
+| Author | Institution | E-mail |
+|---|---|---|
+| Icaro Santos de Oliveira | Universidade Estadual do Ceará (UECE), Brazil | icaro.santos@aluno.uece.br |
+| Ismayle Santos | Universidade Estadual do Ceará (UECE), Brazil | ismayle.santos@uece.br |
 
-**Citation:** *TODO: add the BibTeX of our tool paper (due 20 Feb 2027).*
+**Contact for the tool:** Icaro Santos de Oliveira, icarooliveira.santos23@gmail.com.
+
+## License
+
+CurveCut is free software: you can redistribute it and modify it under the
+terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License or (at your option) any later
+version (`GPL-3.0-or-later`). It comes with no warranty. The full text is in
+[LICENSE.md](LICENSE.md). Copyright (C) 2026 the CurveCut authors.
+
+It is the license of the competition repository, whose
+`proto/interface_2027.proto` (and the stubs generated from it) we include, and
+of the SensoDat dataset we train and evaluate on.
+
+## Citation
+
+*TODO: add the BibTeX of our tool paper (due 20 Feb 2027).*
 
 ```bibtex
 @inproceedings{curvecut-2027,
   title     = {TODO: CurveCut at the SDC Testing Competition 2027},
-  author    = {TODO},
+  author    = {Icaro Santos de Oliveira and Ismayle Santos},
   booktitle = {Proceedings of the IEEE International Conference on Software Testing,
                Verification and Validation Workshops (ICSTW)},
   year      = {2027}
