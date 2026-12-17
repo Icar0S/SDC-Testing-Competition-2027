@@ -1055,3 +1055,147 @@ almost nothing to it.
 ```bash
 uv run --with scikit-learn python experiments/path2_margins.py   # about 20 minutes
 ```
+
+## Path 8: a convolutional hazard model, trained on Path 4's roads
+
+Script: [`path8_sequence_model.py`](path8_sequence_model.py). Outcome: not
+shipped yet. A small 1D convolutional network, trained on the Frenetic roads
+of Path 4 and never on ours, ranks our roads better than every boosted model:
+AUC 0.863 against 0.840. 10 networks averaged with Path 4's `mixed` make
+**79.8 %** right decisions (79.7–80.0 % per seed), 1.8 points more than
+`mixed` and 6.4 more than `speed_hazard`, better in every seed. 80 % is not
+reached in every seed.
+
+**The question.** Path 4's boosted hazard model reaches AUC 0.840 on our
+roads, and 80 % right decisions needs about 0.865. Every input tried on it
+moved the AUC by less than 0.01. Gradient boosting sees one road point at a
+time, through hand-made windows of the road around it. Does a model that reads
+the whole road, with the same per-point inputs, rank our roads better?
+
+### The model
+
+* **The same kind of model as Path 4's:** one hazard per road point, P(the car
+  first leaves the lane here | it has not yet), with the same likelihood: each
+  point the car reached in lane is a 0, the exit point a 1. P(fail), the
+  median answer and the road-start check are unchanged.
+* **Inputs:** at every point, the 48 inputs of Path 4's `+ context` models
+  (`speed_hazard`'s 30 and the road context) and the signed curvature, each
+  scaled to mean 0 and standard deviation 1. The speed model is Path 4's.
+* **The network:** a 1×1 convolution to 64 channels; 5 residual blocks, each a
+  LayerNorm, a convolution of 5 taps (dilated 1, 2, 4, 8 and 16 points), GELU
+  and a 1×1 mix, with dropout 0.1; then a LayerNorm, GELU and one output per
+  point. Each point sees 62 road points behind and ahead. 125,000 numbers.
+* **Training:** every point of every road (no sampling of rows, as boosting
+  needed), AdamW (learning rate 0.002, weight decay 0.0001), batches of 64
+  roads; the learning rate halves after 2 epochs without a better held-out
+  loss, and training stops after 6. About 10 minutes per network on the
+  laptop's CPU, with PyTorch 2.16 (only for the experiment; the image would
+  run the network in numpy).
+
+### How we measured
+
+* **The Frenetic roads train, ours do not.** The 18,168 roads of Path 4's
+  pre-trained models are split into 5 groups. Each network trains on 4 groups
+  and stops early on the fifth, so every Frenetic road also gets the logits of
+  a network that never saw it.
+* **Every choice is made on Frenetic roads**, before our roads are scored:
+  the settings (on the held-out roads of group 1) and the network's weight in
+  an average with a boosted model (on all Frenetic roads, out of group).
+* **Then our roads,** as in Path 4: 5 seeds × 5 folds of
+  `campaign_11_frenetic`, the threshold chosen on the training folds by the
+  three rules, paired with `mixed` (rebuilt exactly: AUC 0.8404, 77.99 %,
+  77.94 % and 78.34 %).
+* **One early look:** after the settings were chosen, we scored the first
+  network alone and its plain average (0.5) with `mixed` on our roads. That
+  changed no choice, but it is why the 0.5 average below is a sensitivity
+  check, not a result.
+
+### Result 1: on held-out Frenetic roads
+
+The settings, on the held-out roads of group 1 (3,634 roads), against Path 4's
+best single boosted model (63 leaves, 100 rows per leaf, `+ context`) fitted
+on the same 4 groups:
+
+| Model | Held-out loss per road | AUC |
+|---|---|---|
+| boosted model | 1.337 | 0.865 |
+| network, the settings above | **1.001** | 0.891 |
+| the same, dropout 0.2 and weight decay 0.001 | 1.014 | **0.896** |
+| the same, `raw` inputs: no hand-made curve inputs (25 columns: signed curvature, groups C and S, the road context) | 1.062 | 0.884 |
+
+We kept the first: the lowest loss, the measure of early stopping. The AUC of
+the second is within the spread of one group. The hand-made curve inputs still
+help the network (`raw`).
+
+All 18,168 Frenetic roads, each scored by the models that never saw it (5
+networks, 5 boosted models):
+
+| Model | Loss per road | AUC |
+|---|---|---|
+| boosted model | 1.369 | 0.862 |
+| network | 1.043 | 0.893 |
+| average in logit, network weight 0.8 (the lowest loss of 0, 0.1, …, 1) | **1.034** | **0.895** |
+
+The network is better in every group: AUC +0.026 to +0.036.
+
+### Result 2: on our roads
+
+Mean of 5 seeds; in brackets, the paired difference from `mixed` with the
+same rule and the seeds where it is positive. `net`: the 5 networks averaged in
+logit; `net ×10`: those and 5 more, trained the same way on another split of
+the Frenetic roads into groups (`--grouping 1`).
+
+| Hazard model | AUC | `calibrated` | `tuned` | `rate` |
+|---|---|---|---|---|
+| `mixed` (Path 4) | 0.8404 | 77.99 % | 77.94 % | 78.34 % |
+| `net` | 0.8614 | 78.94 % (+0.95, 5) | 78.45 % (+0.51, 3) | 78.41 % (+0.07, 1) |
+| **`net` 0.8 + `mixed` 0.2** (weight from Result 1) | **0.8624** | **79.56 % (+1.57, 5)** | 78.82 % (+0.88, 5) | **79.52 % (+1.18, 5)** |
+| `net` 0.5 + `mixed` 0.5 (sensitivity, see above) | 0.8601 | 80.02 % (+2.03, 5) | 79.68 % (+1.73, 5) | 78.59 % (+0.25, 3) |
+| `net ×10` | 0.8628 | 78.96 % (+0.97, 5) | 79.21 % (+1.27, 5) | 79.15 % (+0.81, 5) |
+| **`net ×10` 0.8 + `mixed` 0.2** | **0.8632** | **79.82 % (+1.82, 5)** | 79.21 % (+1.27, 5) | 79.15 % (+0.81, 5) |
+| `net ×10` 0.5 + `mixed` 0.5 (sensitivity) | 0.8609 | 79.86 % (+1.87, 5) | 79.68 % (+1.73, 5) | 78.82 % (+0.48, 5) |
+
+* **The ranking gains about as much as on Frenetic roads**: AUC +0.021 over
+  `mixed` (+0.031 on Frenetic roads, against one boosted model). Path 4's
+  steps of the boosted model gave +0.011 together.
+* **With 5 networks, the 0.8 average makes 79.2–79.9 % right decisions per
+  seed with `calibrated` and 79.45–79.56 % with `rate`**: every seed above
+  `mixed`. The 0.5 average passes 80 % on average (79.8–80.3 % per seed), but
+  its weight was not chosen on Frenetic roads, so it counts as an optimistic
+  bound.
+* **10 networks add little:** AUC +0.001, and the 0.8 average makes 79.82 %
+  (79.68–80.02 % per seed), the best of all with a weight chosen beforehand.
+  More networks of the same kind will not close the last 0.2 points.
+* **The failures found are closer**: median distance 2 points instead of 3,
+  and 59.8 % of the failing tests answered within ±10 instead of 50.1 %
+  (`calibrated`), with 8 more false alarms per 866 tests.
+* We compared 3 models with 3 rules here, against about 45 pairs in Path 4.
+
+### Can it ship?
+
+* **No PyTorch at prediction time.** The network is about 30 lines of numpy
+  (`--part numpy-check`): on our 866 roads its logits equal PyTorch's within
+  6e-6. 5 networks are 625,000 numbers, 2.5 MB in float32.
+* **Answer time:** about 25–30 ms per road for the 5 networks, in this first
+  numpy version, on top of the inputs. The matrix products take about 1.2 ms
+  per network; the rest is GELU and copies of shifted arrays, which can be
+  cut. `mixed` adds about 85 ms (Path 4); `speed_hazard` takes 1.3–1.8 ms.
+* **Team decisions:** the same as Path 4's model (rules on models trained on
+  other data; which roads), plus the answer time of the average.
+
+### Reproduce
+
+```bash
+uv run --with scikit-learn python experiments/path8_sequence_model.py --part inputs   # about 10 minutes, 740 MB
+uv run --with torch python experiments/path8_sequence_model.py --part train           # about 60 minutes
+uv run --with torch python experiments/path8_sequence_model.py --part train --grouping 1 --tag g1   # 5 more
+uv run --with scikit-learn python experiments/path8_sequence_model.py --part boost-folds   # 1 minute
+uv run python experiments/path8_sequence_model.py --part blend
+uv run python experiments/path8_sequence_model.py --part numpy-check
+uv run python experiments/path8_sequence_model.py --part evaluate --tags ",+g1"
+# The settings of Result 1, one network each:
+uv run --with torch python experiments/path8_sequence_model.py --part train --folds 0 --tag probe_reg \
+  --net dropout=0.2,weight_decay=0.001
+uv run --with torch python experiments/path8_sequence_model.py --part train --folds 0 --tag probe_raw \
+  --net inputs=raw
+```
