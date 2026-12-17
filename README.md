@@ -11,6 +11,32 @@ dataset, and docs that explain every piece.
 
 **Tool deadline: 15 January 2027 (AoE).**
 
+## The whole project in one figure
+
+[![From problem to solution: the problem, the task, the data, our speed_hazard strategy, how far we got and what is next](docs/methodology-figure.png)](docs/methodology-figure.png)
+
+Read it panel by panel, following the arrows (click the figure to see it full
+size):
+
+1. **The problem:** a simulated test is slow and costly. If we know *where* the
+   car will fail, the engineer only needs to simulate that part of the road.
+2. **The task:** the official evaluator sends our tool tests that were already
+   run (`Initialize`) and then new roads (`Minimize`). For each road, the tool
+   answers a road-point index, or `-1` if the car stays in its lane.
+3. **Data and ground truth:** the 866 SensoDat tests we learn from, how a
+   failure is labelled, and what the data taught us.
+4. **Our solution:** how the `speed_hazard` strategy turns a new road into an
+   answer, step by step.
+5. **How far we got:** the right pass/fail decisions of every strategy (higher
+   is better) and the median distance to the true point (lower is better).
+6. **Where we are, and what is next.**
+
+The figure shows `main` on 15 Dec 2026; the
+[roadmap](docs/status-and-roadmap.md) always has the current numbers. To change
+the figure, open [`docs/methodology-figure.excalidraw`](docs/methodology-figure.excalidraw)
+(or the [Portuguese version](docs/methodology-figure-pt-BR.excalidraw)) at
+[excalidraw.com](https://excalidraw.com), then export the PNG again.
+
 ## The task in one picture
 
 A test case is a list of road points. BeamNG's autopilot drives the car in the
@@ -218,7 +244,7 @@ Seven lessons for the next strategy:
 | `experiments/` | Repeatable experiments behind the roadmap's decisions, with their results (not shipped) |
 | `scripts/` | SensoDat setup, official evaluator, offline check, proto sync, plotting |
 | `tests/` | Unit and integration tests (`make test`) |
-| `docs/` | [Status and roadmap](docs/status-and-roadmap.md) ([em português](docs/status-and-roadmap.pt-BR.md)), [architecture](docs/architecture.md), [competition rules](docs/competition-rules.md), [adding a strategy](docs/adding-a-strategy.md) |
+| `docs/` | [Status and roadmap](docs/status-and-roadmap.md) ([em português](docs/status-and-roadmap.pt-BR.md)), [methodology figure](docs/methodology-figure.png) (sources in `.excalidraw`, English and Portuguese), [architecture](docs/architecture.md), [competition rules](docs/competition-rules.md), [adding a strategy](docs/adding-a-strategy.md) |
 | `.github/workflows/ci.yml` | CI: lint, tests, stub and lock freshness, Docker image offline check |
 
 Generated and downloaded files (`data/`, `results/`, `.cache/`) are git-ignored.
