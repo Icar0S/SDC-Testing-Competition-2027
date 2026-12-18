@@ -3,11 +3,12 @@
 *In English: [status-and-roadmap.md](status-and-roadmap.md). As duas versões
 dizem a mesma coisa; atualize as duas juntas.*
 
-*Última atualização: 2026-12-17, com o nome da ferramenta, CurveCut, a
-imagem dela no ghcr.io (`v1.0.1`), a licença, GPL-3.0, e os autores
-(pendências, seção 2). O resto é de 2026-12-15, com tudo no `main` depois do
-PR #8, que trouxe o Caminho 4 e um diagnóstico do Caminho 2 (só experimentos,
-nada entregue). Salvo indicação, os números são do SensoDat
+*Última atualização: 2026-12-17, com o Caminho 8, um modelo de hazard
+convolucional, na branch `feat/sequence-model` (só experimentos, nada
+entregue), e o nome da ferramenta, CurveCut, a imagem dela no ghcr.io
+(`v1.0.1`), a licença, GPL-3.0, e os autores (pendências, seção 2). O resto é
+de 2026-12-15, com tudo no `main` depois do PR #8, que trouxe o Caminho 4 e um
+diagnóstico do Caminho 2. Salvo indicação, os números são do SensoDat
 `campaign_11_frenetic` com o limiar OOB padrão de 0,5.*
 
 Esta página responde a três perguntas: o que estamos construindo, onde estamos,
@@ -44,20 +45,32 @@ possível.
   Frenetic, nunca nas nossas, acerta **78,5 %** das decisões (+5,1 pontos,
   melhor nas 5 seeds), AUC 0,84, com distância mediana de **3,0** pontos e
   60 % dos testes com falha respondidos a até ±10.
-* **Os 80 % não foram alcançados.** Com 35 % de testes com falha, 80 % de
-  decisões certas exige um AUC de cerca de 0,865; o melhor modelo tem 0,840. O
-  limiar não é o limite: mesmo o melhor limiar escolhido em todas as estradas
-  de teste de uma vez dá a esses modelos no máximo 78,8 %. Um diagnóstico do
-  Caminho 2 (a margem do carro até a borda da faixa, aprendida com as mesmas
-  estradas) não acrescentou nada ao melhor modelo.
+* **Novo em 17/12, Caminho 8 (experimentos, não entregue):** uma pequena
+  rede convolucional que lê a estrada inteira, com as mesmas entradas por ponto
+  e a mesma verossimilhança de hazard, treinada nas estradas do Caminho 4 (as
+  34 coleções, cada estrada marcada com o seu gerador) e nunca nas nossas. Ela
+  ordena as nossas estradas com **AUC 0,864**, contra 0,840 do melhor modelo
+  com boosting. Na média com o ensemble do Caminho 4, ela acerta
+  **79,1–80,0 %** das decisões com a regra de limiar entregue, conforme o peso
+  da mistura (melhor que o melhor do Caminho 4 em todas as seeds; 78,9–79,8 %
+  com as outras duas regras), com distância mediana de **2** pontos.
+* **Os 80 % estão ao alcance, mas ainda não garantidos.** Com 35 % de testes
+  com falha, 80 % de decisões certas exige um AUC de cerca de 0,865, e o
+  Caminho 8 tem 0,864–0,865. Mas o limiar, escolhido em 693 estradas de
+  treino, agora custa de 0,4 a 1,6 ponto: mesmo o melhor limiar escolhido em
+  todas as estradas de teste de uma vez dá ao Caminho 8 só 80,3–80,7 %. Os
+  80 % garantidos em todas as seeds exigem um limiar mais estável ou uma
+  ordenação ainda melhor. Um diagnóstico do Caminho 2 (a margem do carro até a
+  borda da faixa) não acrescentou nada ao melhor modelo do Caminho 4.
 * **Melhores próximos passos, em ordem** (detalhes na
   [seção 4](#4-próximos-passos)):
-  1. entregar o modelo do Caminho 4: primeiro as decisões do time (o que as
-     regras permitem, quais estradas, quanto tempo de resposta; a licença já
-     está decidida), depois um avaliador das árvores em numpy, para a imagem
-     não precisar do scikit-learn;
-  2. rumo aos 80 %: entradas melhores para o modelo com boosting (cada entrada
-     testada até agora mexeu o AUC em menos de 0,01; faltam +0,025);
+  1. entregar um modelo pré-treinado, agora as redes do Caminho 8 (sozinhas,
+     ou na média com o ensemble do Caminho 4): primeiro as decisões do time (o
+     que as regras permitem, quais estradas, quanto tempo de resposta; a
+     licença já está decidida), depois uma passada da rede em numpy, rápida,
+     para a imagem não precisar do PyTorch;
+  2. rumo aos 80 % garantidos: um limiar mais estável, ou uma ordenação ainda
+     melhor;
   3. o resto do Caminho 5 antes do congelamento: o modelo e o limiar
      embutidos.
 * **Resolvido:** o Caminho 2 (extremos do desvio lateral) para depois do
@@ -66,8 +79,9 @@ possível.
 
 ## Nosso progresso até agora
 
-Tudo isto já está no `main` (PRs #1 a #8); a última linha é um experimento,
-não entregue na imagem. O repositório começou em 10/12. Os
+Tudo isto, menos a última linha, já está no `main` (PRs #1 a #8); as duas
+últimas linhas são experimentos, não entregues na imagem (a última está numa
+branch). O repositório começou em 10/12. Os
 números são da validação cruzada com 5 folds e 5 seeds, no limiar OOB 0,5, da
 melhor estratégia de cada etapa (o `curve_danger` na base, o `speed_hazard`
 depois). O avaliador oficial treina e testa nos mesmos 866 testes, então os
@@ -80,17 +94,18 @@ números dele são um pouco otimistas.
 | 14/12 | #6 | O `speed_hazard` como padrão da imagem; os diagnósticos e este roadmap; Caminho 6, a largada | 72,9 % | 6,8 pontos | 32,6 % | 75,4 % |
 | 14/12 | #5 | Caminho 5, primeiro passo: o limiar calibrado; Caminho 7, o perfil físico (não entregue) | **73,4 %** | **6,6 pontos** | 32,3 % | 75,1 % |
 | 15/12 | #8 | *Caminho 4: um modelo de hazard com gradient boosting pré-treinado nas outras coleções Frenetic (candidato, não entregue)* | *78,5 %* | *3,0 pontos* | *59,7 %* | *não rodado* |
+| *sem merge* | *branch* | *Caminho 8: um modelo de hazard convolucional pré-treinado nas 34 coleções, na média com o ensemble do Caminho 4 (candidato, não entregue)* | *79,1–80,0 %* | *2 pontos* | *59–60 %* | *não rodado* |
 
 * **Desde a base:** +2,8 pontos de decisões certas, a distância mediana caiu
   de 11 para 6,6 pontos, e os testes com falha respondidos a até ±10 pontos
   dobraram (15,5 % → 32,3 %). O candidato do Caminho 4 somaria mais 5,1
-  pontos.
+  pontos, o do Caminho 8 de 5,7 a 6,6.
 * **Até o PR #6, a imagem respondia com o `max_curvature`** (43,1 % de
   decisões certas, abaixo de sempre `-1`). Desde ele, responde com o
   `speed_hazard`.
-* **Meta para 15/01:** 75 % de decisões certas (seção 3). O candidato do
-  Caminho 4 passa dela quando for entregue; a nossa meta ambiciosa, 80 %,
-  ainda está 1,5 ponto acima.
+* **Meta para 15/01:** 75 % de decisões certas (seção 3). Os candidatos dos
+  Caminhos 4 e 8 passam dela quando forem entregues; a nossa meta ambiciosa,
+  80 %, está na faixa do Caminho 8, mas não em todas as seeds.
 
 Os caminhos do roadmap:
 
@@ -103,6 +118,7 @@ Os caminhos do roadmap:
 | 5. Robustez e estabilidade | Primeiro passo, o limiar: **feito e entregue** (PR #5). Falta o modelo embutido; o bagging só se o `speed_hazard` ficar |
 | 6. Falhas na largada | **Feito e entregue** (PR #6) |
 | 7. Um perfil físico de velocidade | Feito, **não entregue** (PR #5): fica no código, desligado. O modelo de velocidade com gradient boosting que ele tentou igualar foi descartado (ele piorou o modelo do Caminho 4) |
+| 8. Um modelo de hazard convolucional que lê a estrada inteira | **Feito** (branch `feat/sequence-model`): AUC 0,864, 79,1–80,0 % de decisões certas com o ensemble do Caminho 4. **Ainda não entregue:** primeiro as decisões do time |
 
 ---
 
@@ -299,8 +315,10 @@ Antes do Caminho 6 eles acertavam 72,2 % e 74,2 %.
 | 18 | **O SensoDat tem mais 34 coleções com as configurações da competição:** 30.662 testes do AmbieGen (37 % falhando em 0,5), do Frenetic (27 %) e do FreneticV (25 %). Nenhum é uma das nossas estradas, e as convenções são as mesmas (largada, lado da faixa). 9 delas registram o carro a cada 1,6 m, como as nossas, e as outras 25 a cada 0,7 m. | Caminho 4 |
 | 19 | **O simulador é quase determinístico.** Nessas coleções, 59 estradas rodaram mais de uma vez: 257 pares de execuções concordam no passa/falha em 95,3 % das vezes, e na resposta exata em 85,6 %. | Caminho 4 |
 | 20 | **Mais estradas pedem um modelo mais flexível.** O modelo de hazard logístico não ganha nada com 30.000 estradas a mais (AUC +0,005 no máximo, menos decisões certas). O gradient boosting com as mesmas entradas ganha +0,064 de AUC e 3 pontos de decisões certas com as 18.168 estradas Frenetic. As nossas 693 estradas de treino não acrescentam nada a elas, e as estradas do AmbieGen custam um pouco. | Caminho 4 |
-| 21 | **80 % de decisões certas exige uma ordenação melhor, não um limiar melhor.** Com 35 % de testes com falha, é preciso um AUC de cerca de 0,865. Os melhores modelos têm 0,840, e o melhor limiar único possível dá a eles no máximo 78,8 %. | Caminho 4 |
+| 21 | **80 % de decisões certas exige uma ordenação melhor, não um limiar melhor.** Com 35 % de testes com falha, é preciso um AUC de cerca de 0,865. Os melhores modelos do Caminho 4 têm 0,840, e o melhor limiar único possível dá a eles no máximo 78,8 %. O Caminho 8 chega a 0,864–0,865 (fato 23). | Caminhos 4 e 8 |
 | 22 | **A menor margem do carro até a borda da faixa é aprendível** com 18.000 estradas (R² 0,73), e ela ordena as falhas quase tão bem quanto o `speed_hazard` (AUC 0,757). Mas ela soma só +0,002 de AUC a um modelo com boosting, e piora o melhor ensemble. | diagnóstico do Caminho 2 |
+| 23 | **Uma rede que lê a estrada inteira ordena melhor que o boosting com as mesmas entradas.** Nas estradas Frenetic separadas: AUC 0,893 contra 0,862, em todos os grupos; nas nossas: 0,861 contra 0,840. As entradas de curva feitas à mão ainda a ajudam (0,884 sem elas, nas estradas separadas), e as estradas do AmbieGen a ajudam quando ela sabe o gerador (0,897 fora do grupo; 0,864 nas nossas), embora custem um pouco ao boosting (fato 20). | Caminho 8 |
+| 24 | **Com AUC 0,865, o limite passa a ser o limiar.** O melhor limiar único possível dá ao Caminho 8 80,3–80,7 %; as regras, a partir de 693 estradas de treino, dão de 0,4 a 1,6 ponto a menos, e dois pesos de mistura empatados nas estradas Frenetic diferem em 0,9 ponto nas nossas. Um limiar fixo de 0,5 dá só 77,7–78,5 %: as redes aprendem em estradas que falham menos que as nossas (26 % contra 35 %). | Caminho 8 |
 
 Os diagnósticos estão em
 [`experiments/next_steps_probes.py`](../experiments/next_steps_probes.py), com
@@ -364,7 +382,7 @@ cada uma de um jeito:
 
 | Significado | Onde estamos | Limite conhecido |
 |---|---|---|
-| 99 % de decisões certas de passa/falha | 73,4 % (candidato do Caminho 4: até 78,5 %) | **Cerca de 95–98 % no máximo.** Execuções repetidas da mesma estrada concordam no passa/falha em 95,3 % das vezes (fato 19), então a aleatoriedade do próprio simulador custa só alguns pontos. O resto é o modelo: a nossa melhor ordenação tem AUC 0,84 (Caminho 4), e só 80 % de decisões certas já exige cerca de 0,865 (fato 21). |
+| 99 % de decisões certas de passa/falha | 73,4 % (candidatos: Caminho 4 até 78,5 %, Caminho 8 até 80,0 %) | **Cerca de 95–98 % no máximo.** Execuções repetidas da mesma estrada concordam no passa/falha em 95,3 % das vezes (fato 19), então a aleatoriedade do próprio simulador custa só alguns pontos. O resto é o modelo: a nossa melhor ordenação tem AUC 0,865 (Caminho 8), o que 80 % de decisões certas exige (fato 21), e o limiar agora custa cerca de um ponto (fato 24). |
 | 99 % das respostas a poucos pontos | 19,1 % de todos os testes com falha a até ±5 (42 % das falhas que encontramos); distância mediana de 6,6 nas falhas encontradas | **Possível em princípio a ±2.** O ruído do rótulo (fato 7) é de só 1–3 pontos. O limite é prever o carro, não o rótulo. |
 | 99 % de índice exato | 3,7 % nos testes com falha, a maioria falhas na largada | **Impossível.** O rótulo pula 1–3 pontos entre amostras do carro, então mesmo um modelo perfeito acertaria só em cerca de metade das vezes. |
 
@@ -374,20 +392,21 @@ permitem**, e mais perto que as outras ferramentas.
 
 **Metas realistas para a submissão, para medir o progresso:**
 
-| Métrica (validação cruzada com 5 folds, 5 seeds) | Antes do Caminho 1 (`curve_danger`) | Agora (`speed_hazard`, depois dos Caminhos 6 e 5) | Melhor variante do Caminho 4 (não entregue) | Meta 15 jan |
-|---|---|---|---|---|
-| Decisões certas de passa/falha | 70,7 % | 73,4 % | **78,5 %** | 75 % ou mais |
-| AUC de passa/falha | 0,725 | 0,766 | **0,838** | 0,78 ou mais |
-| Falhas encontradas (recall) | 33 % | **45 %, precisão de 67 % (atingida)** | **69 %, precisão de 69 %** | 45 % ou mais, com a mesma precisão (cerca de 65 %) |
-| Distância mediana, falhas encontradas | 11 pontos | **6,6 pontos (atingida)** | **3,0 pontos** | 7 pontos ou menos |
-| Testes com falha respondidos a até ±10 pontos | 15,5 % | 32,3 % | **59,7 %** | 35 % ou mais |
-| Tempo de inicialização / de resposta | 2,7 s / 0,3 ms | de 6 a 7 s / de 1,3 a 1,8 ms | não medido; respostas cerca de 40 ms mais lentas (árvores em numpy) | menos de 10 s / cerca de 1 ms |
+| Métrica (validação cruzada com 5 folds, 5 seeds) | Antes do Caminho 1 (`curve_danger`) | Agora (`speed_hazard`, depois dos Caminhos 6 e 5) | Melhor variante do Caminho 4 (não entregue) | Caminho 8 com o ensemble do Caminho 4 (não entregue) | Meta 15 jan |
+|---|---|---|---|---|---|
+| Decisões certas de passa/falha | 70,7 % | 73,4 % | **78,5 %** | **79,1–80,0 %** | 75 % ou mais |
+| AUC de passa/falha | 0,725 | 0,766 | **0,838** | **0,864–0,865** | 0,78 ou mais |
+| Falhas encontradas (recall) | 33 % | **45 %, precisão de 67 % (atingida)** | **69 %, precisão de 69 %** | **65–66 %, precisão de 72–73 %** | 45 % ou mais, com a mesma precisão (cerca de 65 %) |
+| Distância mediana, falhas encontradas | 11 pontos | **6,6 pontos (atingida)** | **3,0 pontos** | **2 pontos** | 7 pontos ou menos |
+| Testes com falha respondidos a até ±10 pontos | 15,5 % | 32,3 % | **59,7 %** | **59–60 %** | 35 % ou mais |
+| Tempo de inicialização / de resposta | 2,7 s / 0,3 ms | de 6 a 7 s / de 1,3 a 1,8 ms | não medido; respostas cerca de 40 ms mais lentas (árvores em numpy) | não medido; 5 redes em cerca de 25–30 ms numa primeira versão em numpy, mais cerca de 85 ms com o ensemble do Caminho 4 | menos de 10 s / cerca de 1 ms |
 
-Ao `speed_hazard` falta 1,6 ponto para a meta de 75 %; o candidato do
-Caminho 4 passa de todas as metas de acerto, então a meta agora depende de
-entregá-lo (decisões do time, seção 4). O custo dele é o tempo de resposta. A
-nossa meta ambiciosa de 80 % exige um AUC de cerca de 0,865 (fato 21); nenhum
-passo que conhecemos deve dar tanto.
+Ao `speed_hazard` falta 1,6 ponto para a meta de 75 %; os candidatos dos
+Caminhos 4 e 8 passam de todas as metas de acerto, então a meta agora depende
+de entregar um deles (decisões do time, seção 4). O custo deles é o tempo de
+resposta. A nossa meta ambiciosa de 80 % está na faixa do Caminho 8, mas ainda
+não em todas as seeds: a ordenação que ela exige (AUC 0,865, fato 21) foi
+alcançada, e agora o limite é o limiar (fato 24).
 
 ---
 
@@ -415,13 +434,14 @@ de 0,25), e 41 % das falhas encontradas ficam a até ±5 pontos.
 Feito em 14/12 (PRs #6 e #5): o `speed_hazard` como padrão da imagem, o
 Caminho 6, o Caminho 7 (não entregue) e o primeiro passo do Caminho 5. Feito
 em 15/12, como experimentos (PR #8, não entregues): o Caminho 4 e um
-diagnóstico do Caminho 2 (detalhes abaixo). O resto, ordenado pelo ganho
+diagnóstico do Caminho 2; em 17/12, na branch `feat/sequence-model`: o
+Caminho 8 (detalhes abaixo). O resto, ordenado pelo ganho
 esperado em relação ao esforço, com o que já medimos:
 
 | # | Passo | Evidência até agora | Ganho esperado | Esforço | Risco |
 |---|---|---|---|---|---|
-| 1 | **Entregar o modelo pré-treinado do Caminho 4** | 78,5 % de decisões certas, +5,1 pontos, melhor nas 5 seeds; distância mediana de 3,0; 60 % dos testes com falha a até ±10 | cerca de +5 pontos de decisões certas | primeiro três decisões do time (regras, quais coleções, tempo de resposta; a licença já está decidida); depois 2–3 dias: um avaliador das árvores em numpy com testes, o modelo e o limiar embutidos na imagem | médio: as decisões; as respostas levam de cerca de 7 ms (um modelo) a 85 ms (8 modelos), em vez de 1,5 ms |
-| 2 | **Rumo aos 80 %: entradas melhores para o modelo com boosting** | 80 % exige AUC 0,865, o melhor tem 0,840; o contexto da estrada deu no máximo +0,006, a margem do Caminho 2 +0,002 | desconhecido; cada entrada até agora mexeu o AUC em menos de 0,01 | 2–3 dias por ideia | alto |
+| 1 | **Entregar um modelo pré-treinado: as redes do Caminho 8, sozinhas ou com o ensemble do Caminho 4** | Caminho 8: 79,1–80,0 % de decisões certas, de +5,7 a +6,6 pontos, melhor que o melhor do Caminho 4 em todas as seeds; distância mediana de 2; 59–60 % dos testes com falha a até ±10 | cerca de +6 pontos de decisões certas | primeiro três decisões do time (regras, quais coleções, tempo de resposta; a licença já está decidida); depois 2–3 dias: uma passada da rede em numpy, rápida, com testes (e o avaliador das árvores do Caminho 4, se a média o mantiver), o modelo e o limiar embutidos na imagem | médio: as decisões; as respostas levam cerca de 25–30 ms (5 redes, primeira versão em numpy), mais 85 ms com o ensemble do Caminho 4, em vez de 1,5 ms |
+| 2 | **Rumo aos 80 % garantidos: um limiar mais estável, ou uma ordenação melhor** | o Caminho 8 tem o AUC que 80 % exige (0,865), mas as regras perdem de 0,4 a 1,6 ponto para o melhor limiar (fato 24); mais 5 redes do mesmo tipo somaram +0,001 de AUC | cerca de meio ponto, se o limiar ficar estável | 1–3 dias por ideia | alto |
 | 3 | **Caminho 5, o resto: o modelo embutido** | sem `Initialize`, o `speed_hazard` responde com o modelo embutido do `curve_danger`; o modelo do Caminho 4 já viria embutido | respostas sensatas sem `Initialize` | meio dia | baixo |
 | 4 | **Caminho 3: um modelo de "onde" dentro da curva que falha** | 15 % das falhas encontradas ficam a mais de 20 pontos; 41 % a até ±5 (com o `speed_hazard`; o modelo do Caminho 4 já corta a distância mediana pela metade) | mais respostas a até ±5 | 2–3 dias | médio |
 
@@ -443,7 +463,15 @@ piorou o AUC (0,822 contra 0,837), e o ganho dele com o modelo logístico
 
 ### Os passos em detalhe
 
-#### Entregar o modelo pré-treinado do Caminho 4 (decisões do time, depois 2–3 dias)
+#### Entregar um modelo pré-treinado (decisões do time, depois 2–3 dias)
+
+* **Agora as redes do Caminho 8** (veja "Caminho 8" abaixo): elas ordenam
+  melhor que as árvores do Caminho 4, e as 5 redes treinadas nas 34 coleções
+  ordenam sozinhas tão bem quanto 10 redes na média com o ensemble do
+  Caminho 4. Tudo abaixo vale para elas também. O avaliador em numpy delas é uma
+  passada da rede (escrita, dá os mesmos logits do PyTorch; falta deixá-la
+  mais rápida) em vez de um percorredor de árvores, e, para a decisão 3, elas
+  ganham com as 34 coleções quando sabem o gerador.
 
 * **O quê:** um modelo de hazard com gradient boosting nas entradas do
   `speed_hazard` (e no contexto da estrada), treinado uma vez, antes da
@@ -474,20 +502,20 @@ piorou o AUC (0,822 contra 0,837), e o ganho dele com o modelo logístico
 * **O que ele não é:** uma consulta de estradas. Nenhuma das estradas de treino
   é uma das nossas (fato 18), e o modelo guarda só os pesos das árvores.
 
-#### Rumo aos 80 %: entradas melhores para o modelo com boosting (2–3 dias por ideia)
+#### Rumo aos 80 % garantidos: um limiar mais estável, ou uma ordenação melhor (1–3 dias por ideia)
 
-* **Por quê:** fato 21. A ordenação é o limite, não o limiar: os ensembles do
-  Caminho 4 chegam a AUC 0,840, e 80 % exige cerca de 0,865.
-* **O que sabemos:** mais estradas deram o maior ganho (+0,064 de AUC), e o
-  SensoDat não tem mais estradas Frenetic. O contexto da estrada somou de
-  −0,005 a +0,006 de AUC, conforme o modelo; a margem do Caminho 2 somou 0,002
-  a um modelo e piorou o melhor ensemble; as configurações e os ensembles
-  somaram até 0,008 cada.
-* **Ideias, nenhuma medida ainda:** uma descrição mais fina da estrada em volta
-  de cada ponto (a curvatura em cada ponto, de 25 atrás a 50 à frente, em vez
-  de estatísticas de janela); as estradas do AmbieGen com uma entrada que diz
-  o gerador (mais falhas para aprender, sem o viés delas); um alvo de margem
-  para cada borda da faixa. Espere menos de um ponto de cada uma.
+* **Por quê:** fato 24. O Caminho 8 tem a ordenação que 80 % exige (AUC
+  0,865), mas o limiar, escolhido em 693 estradas de treino, custa de 0,4 a
+  1,6 ponto, e o melhor limiar possível dá só 80,3–80,7 %.
+* **O que sabemos:** cada entrada do modelo com boosting mexeu o AUC dele em
+  menos de 0,01; uma rede que lê a estrada inteira deu +0,021, as estradas do
+  AmbieGen com uma entrada que diz o gerador mais +0,003, e mais 5 redes do
+  mesmo tipo +0,001.
+* **Ideias, nenhuma medida ainda:** uma regra de limiar com menos números para
+  aprender de 693 estradas (a calibração das redes nas estradas Frenetic,
+  corrigida só pela taxa de falhas das estradas de treino); redes com outras
+  configurações na média (dropout 0,2 ordenou melhor num grupo); um alvo de
+  margem para cada borda da faixa como uma segunda saída da rede.
 
 #### Caminho 5: o resto (meio dia)
 
@@ -521,6 +549,30 @@ piorou o AUC (0,822 contra 0,837), e o ganho dele com o modelo logístico
   quase sempre na curva errada. Se uma tolerância de poucos pontos fosse
   anunciada, isso passaria a importar.
 * **Medir:** a até ±5 e ±10 nas falhas encontradas, e a distância mediana.
+
+#### Caminho 8: um modelo de hazard convolucional (feito: ainda não entregue)
+
+* **Resultado** (5 seeds × 5 folds; tabelas em
+  [experiments/README.md](../experiments/README.md#path-8-a-convolutional-hazard-model-trained-on-path-4s-roads)):
+  uma rede convolucional 1D (5 blocos residuais de convoluções dilatadas que
+  veem 62 pontos da estrada para cada lado, 125.000 números) sobre as mesmas
+  entradas por ponto do modelo com boosting do Caminho 4, com a mesma
+  verossimilhança de hazard, treinada nas estradas do Caminho 4 e nunca nas
+  nossas. As configurações, as estradas do AmbieGen e o peso da mistura foram
+  escolhidos em estradas Frenetic separadas, onde ela ordena melhor que o
+  boosting em todos os grupos (AUC 0,893 contra 0,862). Nas nossas estradas:
+  AUC 0,861 (5 redes, estradas Frenetic), 0,863 (10) e 0,864 (5, as 34
+  coleções, cada estrada marcada com o seu gerador). Na média com o ensemble
+  do Caminho 4: 79,1–80,0 % de decisões certas com a regra de limiar entregue
+  (78,9–79,8 % com as outras duas), melhor que o melhor do Caminho 4 em todas
+  as seeds, com distância mediana de 2 pontos.
+* **O que mais aprendemos:** as entradas de curva feitas à mão ainda ajudam a
+  rede; as estradas do AmbieGen a ajudam quando ela sabe o gerador; uma
+  passada da rede em numpy dá os logits do PyTorch com diferença de até 6e-6;
+  o limite agora é o limiar (fato 24).
+* **Ressalva:** dois pesos de mistura empatados nas estradas Frenetic diferem
+  em 0,9 ponto nas nossas, então espere cerca de 79–80 % em estradas novas
+  desse tipo.
 
 #### Caminho 4: mais dados de treino (feito: ainda não entregue)
 
@@ -673,6 +725,9 @@ Tudo isto passou por validação cruzada no SensoDat:
 | Caminho 4: um modelo de velocidade com gradient boosting (8.502 estradas) para o modelo de hazard com boosting | **Pior:** AUC 0,822 contra 0,837 com os splines. |
 | Caminho 4: uma regra de limiar melhor | Não é aí que está a lacuna: o melhor limiar único, escolhido em todas as estradas de teste, dá aos modelos com boosting no máximo 78,8 %. |
 | Diagnóstico do Caminho 2: a margem prevista até a borda da faixa como entradas do hazard | +0,002 de AUC para um modelo com boosting, −0,006 para o ensemble de 8 modelos. Parado. |
+| Caminho 8: a rede sem as entradas de curva feitas à mão (só a curvatura com sinal, a dinâmica da curvatura, a velocidade e o contexto da estrada) | **Pior** nas estradas Frenetic separadas: AUC 0,884 contra 0,891. |
+| Caminho 8: mais 5 redes do mesmo tipo (outra divisão dos grupos) | AUC +0,001 nas nossas estradas; quase as mesmas decisões certas. |
+| Caminho 8: um limiar fixo de 0,5 para as redes | **Pior:** 77,7–78,5 %, contra 79–80 % com as regras. As redes aprendem em estradas que falham menos que as nossas. |
 
 **Lição:** a estrutura de hazard por ponto do `curve_danger` é a espinha dorsal
 certa. Entradas por ponto melhores valeram a pena quando vieram do que o carro
@@ -682,15 +737,18 @@ média, e quase-saídas não são simplesmente falhas pequenas. O Caminho 4
 acrescenta: o maior ganho veio de **mais estradas com um modelo flexível**,
 não de entradas novas; e com 18.000 estradas até os extremos do desvio são
 aprendíveis, mas o modelo de hazard com boosting já sabe o que eles dizem.
+O Caminho 8 acrescenta: um modelo que lê a estrada inteira ordena melhor que
+mais entradas para um modelo ponto a ponto, e quando a ordenação chega lá, o
+limite passa a ser o limiar.
 
 ### Plano sugerido até 15 de janeiro de 2027
 
 | Semana | Foco |
 |---|---|
 | 13 dez | **Feito:** a base (PRs #1–#3); Caminho 1, entregue como `speed_hazard` (PR #4). Diagnósticos para os próximos passos. |
-| 14–20 dez | **Feito:** `speed_hazard` como padrão da imagem; Caminho 6 (largada); Caminho 7 (perfil físico de velocidade, não entregue); primeiro passo do Caminho 5, o limiar (PRs #6 e #5); o Caminho 4 e o diagnóstico do Caminho 2 (experimentos, PR #8); o nome, CurveCut, a imagem no ghcr.io (`v1.0.1`), a licença (GPL-3.0-or-later) e os autores no README (17 dez). **Próximo:** as decisões do time sobre o modelo do Caminho 4 (regras, quais estradas, tempo de resposta). |
-| 21–27 dez | Se o time disser sim: entregar o modelo do Caminho 4 (avaliador das árvores em numpy, modelo e limiar embutidos, testes, rodada oficial). Se não: o `speed_hazard` fica, e o tempo vai para o Caminho 3 e o resto do Caminho 5. |
-| 28 dez – 3 jan | O resto do Caminho 5 (pesos embutidos; o modelo do Caminho 4 no limiar OOB 0,25). Uma ideia rumo aos 80 % (entradas melhores para o modelo com boosting), se der tempo. |
+| 14–20 dez | **Feito:** `speed_hazard` como padrão da imagem; Caminho 6 (largada); Caminho 7 (perfil físico de velocidade, não entregue); primeiro passo do Caminho 5, o limiar (PRs #6 e #5); o Caminho 4 e o diagnóstico do Caminho 2 (experimentos, PR #8); o nome, CurveCut, a imagem no ghcr.io (`v1.0.1`), a licença (GPL-3.0-or-later) e os autores no README (17 dez); o Caminho 8 (experimentos, branch `feat/sequence-model`, 17 dez). **Próximo:** as decisões do time sobre o modelo pré-treinado (regras, quais estradas, tempo de resposta). |
+| 21–27 dez | Se o time disser sim: entregar o modelo pré-treinado (as redes do Caminho 8 e uma passada da rede em numpy, rápida, com ou sem as árvores do Caminho 4; modelo e limiar embutidos, testes, rodada oficial). Se não: o `speed_hazard` fica, e o tempo vai para o Caminho 3 e o resto do Caminho 5. |
+| 28 dez – 3 jan | O resto do Caminho 5 (pesos embutidos; o modelo pré-treinado no limiar OOB 0,25). Uma ideia rumo aos 80 % garantidos (um limiar mais estável), se der tempo. |
 | 4–10 jan | Caminho 3 se der tempo. Congelamento das features, gerar de novo os pesos embutidos, validação cruzada final e rodada oficial. |
 | 11–15 jan | Submissão: criar a tag da versão final (a tag publica a imagem), checagem offline, pull request no repositório da competição. |
 
@@ -716,10 +774,11 @@ uv run python experiments/path5_threshold.py --part cv           # o limiar do C
 uv run python experiments/path4_more_data.py --part fetch        # Caminho 4: uma vez, 12,9 GB; depois --part overlap, transfer, cv
 uv run --with scikit-learn python experiments/path4_more_data.py --part boost   # os modelos com boosting do Caminho 4, cerca de 10 minutos
 uv run --with scikit-learn python experiments/path2_margins.py   # o diagnóstico do Caminho 2, cerca de 20 minutos
+uv run --with scikit-learn python experiments/path8_sequence_model.py --part inputs   # Caminho 8; depois --part train (--with torch), blend, evaluate
 uv run python experiments/next_steps_probes.py --part records    # depois --part mistakes, road-start, learning-curve, ...
 ```
 
-Os Caminhos 1, 2 (diagnóstico), 4, 5, 6 e 7 e os diagnósticos dos próximos
+Os Caminhos 1, 2 (diagnóstico), 4, 5, 6, 7 e 8 e os diagnósticos dos próximos
 passos estão em `experiments/`, com todos os comandos e tabelas em
 [experiments/README.md](../experiments/README.md).
 Os diagnósticos mais antigos por trás dos fatos 2–7 e das primeiras linhas de

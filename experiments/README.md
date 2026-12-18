@@ -1059,12 +1059,14 @@ uv run --with scikit-learn python experiments/path2_margins.py   # about 20 minu
 ## Path 8: a convolutional hazard model, trained on Path 4's roads
 
 Script: [`path8_sequence_model.py`](path8_sequence_model.py). Outcome: not
-shipped yet. A small 1D convolutional network, trained on the Frenetic roads
-of Path 4 and never on ours, ranks our roads better than every boosted model:
-AUC 0.863 against 0.840. 10 networks averaged with Path 4's `mixed` make
-**79.8 %** right decisions (79.7–80.0 % per seed), 1.8 points more than
-`mixed` and 6.4 more than `speed_hazard`, better in every seed. 80 % is not
-reached in every seed.
+shipped yet. A small 1D convolutional network, trained on Path 4's roads and
+never on ours, ranks our roads better than every boosted model: AUC 0.864
+against 0.840, the ranking that 80 % right decisions needs (fact 21). The
+right decisions follow it to **79.1–80.0 %** with the shipped threshold rule
+(`calibrated`), depending on the blend weight (78.9–79.8 % with the other two
+rules): 1.1 to 2.0 points more than `mixed` and about 6 more than
+`speed_hazard`, better in every seed. 80 % is not reached in every seed:
+even the best possible threshold gives these rankings only 80.3–80.7 %.
 
 **The question.** Path 4's boosted hazard model reaches AUC 0.840 on our
 roads, and 80 % right decisions needs about 0.865. Every input tried on it
@@ -1171,17 +1173,70 @@ the Frenetic roads into groups (`--grouping 1`).
   (`calibrated`), with 8 more false alarms per 866 tests.
 * We compared 3 models with 3 rules here, against about 45 pairs in Path 4.
 
+### Result 3: the AmbieGen roads, flagged
+
+Boosting got worse with Path 4's 12,460 AmbieGen roads (another generator,
+37 % failing). The network gets them with one more input, 1 on AmbieGen roads
+and 0 on the Frenetic roads and ours; AmbieGen roads longer than 197 points
+are cut there (an exit after the cut counts as none within it, the hazard
+likelihood of a road observed up to the cut). They only ever train; the
+held-out groups are the same Frenetic roads as before.
+
+* **On held-out Frenetic roads, better in all 5 groups:** loss per road
+  1.009 against 1.043 (0.965–1.046 against 1.001–1.081 per group), AUC 0.8965
+  out of group against 0.8926. So we kept them, before scoring our roads (and then looked
+  at the first network on our roads alone: AUC 0.860 against 0.853).
+* **The blend weight, on Frenetic roads:** lowest loss at 0.9 (1.0026), with
+  0.8 practically tied (1.0034, and a higher AUC: 0.8984 against 0.8982).
+* **On our roads** (in brackets: against `mixed` with the same rule, and the
+  seeds where it is positive):
+
+  | Hazard model | AUC | `calibrated` | `tuned` | `rate` |
+  |---|---|---|---|---|
+  | `mixed` (Path 4) | 0.8404 | 77.99 % | 77.94 % | 78.34 % |
+  | `net ×10` 0.8 + `mixed` 0.2 (Result 2) | 0.8632 | 79.82 % (+1.82, 5) | 79.21 % (+1.27, 5) | 79.15 % (+0.81, 5) |
+  | `net ambiegen` (5 networks alone) | 0.8641 | 79.15 % (+1.15, 5) | 79.45 % (+1.50, 5) | 78.75 % (+0.42, 5) |
+  | `net ambiegen` 0.9 + `mixed` 0.1 (the lowest loss) | 0.8644 | 79.12 % (+1.13, 5) | 79.84 % (+1.89, 5) | 78.85 % (+0.51, 5) |
+  | `net ambiegen` 0.8 + `mixed` 0.2 (tied) | **0.8651** | **80.02 % (+2.03, 5)** | 79.84 % (+1.89, 5) | 79.26 % (+0.92, 5) |
+
+* **The ranking improves again** (AUC +0.001 to +0.002 over `net ×10`, and the
+  5 networks alone match `net ×10` with `mixed`), **but the right decisions do
+  not follow**: two blend weights that tie on Frenetic roads differ by 0.9
+  points with `calibrated` on ours. Per seed, the 0.8 blend makes
+  79.79–80.37 % with `calibrated`; the 0.9 blend 78.87–79.56 %.
+* **The threshold is now the limit.** The best single threshold, chosen on all
+  866 roads at once (no rule can know it), gives `mixed` 78.75 %, `net ×10` +
+  `mixed` 80.25 %, and the AmbieGen blends 80.48 % (0.9) and 80.72 % (0.8). The
+  rules reach 0.4 to 1.6 points below that. A fixed threshold of 0.5 gives only
+  77.7–78.5 %: the networks learn on roads that fail less often than ours (26 %
+  against 35 %), and the rules correct for it from 693 training roads.
+* So, on new roads of this kind, expect **about 79–80 %**, not a sure 80 %.
+
 ### Can it ship?
 
 * **No PyTorch at prediction time.** The network is about 30 lines of numpy
   (`--part numpy-check`): on our 866 roads its logits equal PyTorch's within
   6e-6. 5 networks are 625,000 numbers, 2.5 MB in float32.
-* **Answer time:** about 25–30 ms per road for the 5 networks, in this first
+* **Answer time:** about 25–30 ms per road for 5 networks, in this first
   numpy version, on top of the inputs. The matrix products take about 1.2 ms
   per network; the rest is GELU and copies of shifted arrays, which can be
   cut. `mixed` adds about 85 ms (Path 4); `speed_hazard` takes 1.3–1.8 ms.
-* **Team decisions:** the same as Path 4's model (rules on models trained on
-  other data; which roads), plus the answer time of the average.
+  The 5 AmbieGen networks alone rank as well as 10 networks with `mixed`,
+  without `mixed`'s 85 ms and with half the networks.
+* **Team decisions:** the same as Path 4's model (what the rules allow for
+  models trained on other data; which roads: here all 34 collections help the
+  network, if it knows the generator), plus the answer time.
+
+### Decision
+
+Not shipped yet. The candidate is now Path 8's 5 networks trained on all 34
+collections (`net ambiegen`), alone or averaged with `mixed`: AUC 0.864–0.865,
+about 79–80 % right decisions, 2 points median distance, in every seed better
+than Path 4's best. Before shipping: the team decisions above, a faster numpy
+forward pass with tests, and one choice of blend and threshold rule, made
+once. To pass 80 % in every seed, the ranking has to improve further (the best
+possible threshold gives 80.5–80.7 % now) or the threshold has to become more
+stable.
 
 ### Reproduce
 
@@ -1193,6 +1248,10 @@ uv run --with scikit-learn python experiments/path8_sequence_model.py --part boo
 uv run python experiments/path8_sequence_model.py --part blend
 uv run python experiments/path8_sequence_model.py --part numpy-check
 uv run python experiments/path8_sequence_model.py --part evaluate --tags ",+g1"
+uv run python experiments/path8_sequence_model.py --part inputs-ambiegen       # Result 3, 1 minute
+uv run --with torch python experiments/path8_sequence_model.py --part train --ambiegen --tag ambiegen   # 80 minutes
+uv run python experiments/path8_sequence_model.py --part blend --tag ambiegen
+uv run python experiments/path8_sequence_model.py --part evaluate --tags ",+g1,ambiegen" --blends 0.8,0.9,0.5
 # The settings of Result 1, one network each:
 uv run --with torch python experiments/path8_sequence_model.py --part train --folds 0 --tag probe_reg \
   --net dropout=0.2,weight_decay=0.001

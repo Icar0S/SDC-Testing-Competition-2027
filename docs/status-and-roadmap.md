@@ -3,11 +3,12 @@
 *Em português: [status-and-roadmap.pt-BR.md](status-and-roadmap.pt-BR.md). Both
 versions say the same thing; update them together.*
 
-*Last updated: 2026-12-17, with the tool's name, CurveCut, its image on
-ghcr.io (`v1.0.1`), its licence, GPL-3.0, and its authors (open items,
-section 2). The rest is as of 2026-12-15, with everything on `main` after
-PR #8, which brought Path 4 and a probe of Path 2 (experiments only, nothing
-shipped). Unless stated otherwise, numbers are on SensoDat
+*Last updated: 2026-12-17, with Path 8, a convolutional hazard model, on the
+branch `feat/sequence-model` (experiments only, nothing shipped), and the
+tool's name, CurveCut, its image on ghcr.io (`v1.0.1`), its licence, GPL-3.0,
+and its authors (open items, section 2). The rest is as of 2026-12-15, with
+everything on `main` after PR #8, which brought Path 4 and a probe of
+Path 2. Unless stated otherwise, numbers are on SensoDat
 `campaign_11_frenetic` with the default OOB threshold 0.5.*
 
 This page answers three questions: what we are building, where we stand, and
@@ -40,25 +41,36 @@ which next steps can bring us closest to the best possible tool.
   18,168 roads of the Frenetic collections, never on ours, makes **78.5 %**
   right decisions (+5.1 points, better in all 5 seeds), AUC 0.84, with a median
   distance of **3.0** points and 60 % of the failing tests answered within ±10.
-* **80 % is not reached.** With 35 % failing tests, 80 % right decisions needs
-  an AUC of about 0.865; the best model has 0.840. The threshold is not the
-  limit: even the best threshold chosen on all test roads at once gives these
-  models at most 78.8 %. A probe of Path 2 (the car's margin to the lane edge,
-  learned from the same roads) did not add to the best model.
+* **New on 17 Dec, Path 8 (experiments, not shipped):** a small convolutional
+  network that reads the whole road, with the same per-point inputs and the
+  same hazard likelihood, trained on Path 4's roads (all 34 collections, each
+  road flagged with its generator) and never on ours. It ranks our roads with
+  **AUC 0.864**, against 0.840 for the best boosted model. Averaged with Path
+  4's ensemble it makes **79.1–80.0 %** right decisions with the shipped
+  threshold rule, depending on the blend weight (better than Path 4's best in
+  every seed; 78.9–79.8 % with the other two rules), with a median distance of
+  **2** points.
+* **80 % is in reach, not yet sure.** With 35 % failing tests, 80 % right
+  decisions needs an AUC of about 0.865, and Path 8 has 0.864–0.865. But the
+  threshold, chosen on 693 training roads, now costs 0.4 to 1.6 points: even
+  the best threshold chosen on all test roads at once gives Path 8 only
+  80.3–80.7 %. A sure 80 % in every seed needs a steadier threshold or a still
+  better ranking. A probe of Path 2 (the car's margin to the lane edge) did
+  not add to Path 4's best model.
 * **Best next steps, in order** (details in [section 4](#4-next-steps)):
-  1. ship Path 4's model: team decisions first (what the rules allow, which
-     roads, how much answer time; the licence is settled), then a numpy
-     evaluator of the trees, so the image needs no scikit-learn;
-  2. toward 80 %: better inputs for the boosted model (each input tried so far
-     moved the AUC by less than 0.01; it needs +0.025);
+  1. ship a pre-trained model, now Path 8's networks (alone, or averaged with
+     Path 4's ensemble): team decisions first (what the rules allow, which
+     roads, how much answer time; the licence is settled), then a fast numpy
+     forward pass, so the image needs no PyTorch;
+  2. toward a sure 80 %: a steadier threshold, or a still better ranking;
   3. the rest of Path 5 before the freeze: the built-in model and threshold.
 * **Settled:** Path 2 (drift extremes) stops after its probe. The gradient
   boosting speed model of Path 7 made Path 4's model worse.
 
 ## Our progress so far
 
-All of this is on `main` (PRs #1 to #8); the last row is an experiment, not
-shipped in the image. The repository started on 10 Dec.
+All of this but the last row is on `main` (PRs #1 to #8); the last two rows
+are experiments, not shipped in the image (the last is on a branch). The repository started on 10 Dec.
 The numbers are 5-fold cross-validation over 5 seeds at OOB threshold 0.5, for
 the best strategy of each stage (`curve_danger` in the base, `speed_hazard`
 after it). The official evaluator trains and tests on the same 866 tests, so
@@ -71,14 +83,16 @@ its numbers are slightly optimistic.
 | 14 Dec | #6 | `speed_hazard` as the image default; the probes and this roadmap; Path 6, the road start | 72.9 % | 6.8 points | 32.6 % | 75.4 % |
 | 14 Dec | #5 | Path 5's first step: the calibrated threshold; Path 7, the physics profile (not shipped) | **73.4 %** | **6.6 points** | 32.3 % | 75.1 % |
 | 15 Dec | #8 | *Path 4: a gradient boosting hazard model pre-trained on the other Frenetic collections (candidate, not shipped)* | *78.5 %* | *3.0 points* | *59.7 %* | *not run* |
+| *not merged* | *branch* | *Path 8: a convolutional hazard model pre-trained on all 34 collections, averaged with Path 4's ensemble (candidate, not shipped)* | *79.1–80.0 %* | *2 points* | *59–60 %* | *not run* |
 
 * **Since the base:** +2.8 points of right decisions, the median distance down
   from 11 to 6.6 points, and the failing tests answered within ±10 points
-  doubled (15.5 % → 32.3 %). Path 4's candidate would add 5.1 more points.
+  doubled (15.5 % → 32.3 %). Path 4's candidate would add 5.1 more points, Path 8's 5.7 to 6.6.
 * **Until PR #6, the image answered with `max_curvature`** (43.1 % right
   decisions, below always `-1`). Since then it answers with `speed_hazard`.
-* **Target for 15 Jan:** 75 % right decisions (section 3). Path 4's candidate
-  passes it once shipped; our stretch goal, 80 %, is still 1.5 points away.
+* **Target for 15 Jan:** 75 % right decisions (section 3). The candidates of
+  Paths 4 and 8 pass it once shipped; our stretch goal, 80 %, is within Path
+  8's range, but not in every seed.
 
 The paths of the roadmap:
 
@@ -91,6 +105,7 @@ The paths of the roadmap:
 | 5. Robustness and stability | First step, the threshold: **done and shipped** (PR #5). The built-in model remains; bagging only if `speed_hazard` stays |
 | 6. Failures at the road start | **Done and shipped** (PR #6) |
 | 7. A physics speed profile | Done, **not shipped** (PR #5): it stays in the code, off. The gradient boosting speed model it tried to match is dropped (it made Path 4's model worse) |
+| 8. A convolutional hazard model that reads the whole road | **Done** (branch `feat/sequence-model`): AUC 0.864, 79.1–80.0 % right decisions with Path 4's ensemble. **Not shipped yet:** team decisions first |
 
 ---
 
@@ -281,8 +296,10 @@ Path 6 they made 72.2 % and 74.2 %.
 | 18 | **SensoDat has 34 more collections with the competition's settings:** 30,662 tests from AmbieGen (37 % failing at 0.5), Frenetic (27 %) and FreneticV (25 %). None is one of our roads, and the conventions are the same (start, lane side). 9 of them record the car every 1.6 m like ours, the other 25 every 0.7 m. | Path 4 |
 | 19 | **The simulator is nearly deterministic.** In those collections, 59 roads were run more than once: 257 pairs of runs agree on pass or fail 95.3 % of the time, and on the exact answer 85.6 %. | Path 4 |
 | 20 | **More roads need a more flexible model.** The logistic hazard model gains nothing from 30,000 more roads (AUC +0.005 at best, fewer right decisions). Gradient boosting on the same inputs gains AUC +0.064 and 3 points of right decisions from the 18,168 Frenetic roads. Our own 693 training roads add nothing to them, and AmbieGen roads cost a little. | Path 4 |
-| 21 | **80 % right decisions needs a better ranking, not a better threshold.** At 35 % failing tests, it needs an AUC of about 0.865. The best models have 0.840, and the best possible single threshold gives them at most 78.8 %. | Path 4 |
+| 21 | **80 % right decisions needs a better ranking, not a better threshold.** At 35 % failing tests, it needs an AUC of about 0.865. Path 4's best models have 0.840, and the best possible single threshold gives them at most 78.8 %. Path 8 reaches 0.864–0.865 (fact 23). | Paths 4 and 8 |
 | 22 | **The car's smallest margin to the lane edge is learnable** from 18,000 roads (R² 0.73), and it ranks failures almost as well as `speed_hazard` (AUC 0.757). But it adds only +0.002 AUC to one boosted model, and makes the best ensemble worse. | Path 2 probe |
+| 23 | **A network that reads the whole road ranks better than boosting on the same inputs.** On held-out Frenetic roads: AUC 0.893 against 0.862, in every group; on ours: 0.861 against 0.840. The hand-made curve inputs still help it (0.884 without them, on held-out roads), and the AmbieGen roads help it when it knows the generator (0.897 out of group; 0.864 on ours), although they cost boosting a little (fact 20). | Path 8 |
+| 24 | **With AUC 0.865, the threshold becomes the limit.** The best possible single threshold gives Path 8 80.3–80.7 %; the rules, from 693 training roads, give 0.4 to 1.6 points less, and two blend weights that tie on Frenetic roads differ by 0.9 points on ours. A fixed 0.5 gives only 77.7–78.5 %: the networks learn on roads that fail less often than ours (26 % against 35 %). | Path 8 |
 
 The probes are in
 [`experiments/next_steps_probes.py`](../experiments/next_steps_probes.py), with
@@ -345,7 +362,7 @@ differently:
 
 | Meaning | Where we are | Known limit |
 |---|---|---|
-| 99 % right pass/fail decisions | 73.4 % (Path 4's candidate: up to 78.5 %) | **About 95–98 % at most.** Repeated runs of the same road agree on pass or fail 95.3 % of the time (fact 19), so the simulator's own randomness costs only a few points. The rest is the model: our best ranking has AUC 0.84 (Path 4), and 80 % right decisions alone needs about 0.865 (fact 21). |
+| 99 % right pass/fail decisions | 73.4 % (candidates: Path 4 up to 78.5 %, Path 8 up to 80.0 %) | **About 95–98 % at most.** Repeated runs of the same road agree on pass or fail 95.3 % of the time (fact 19), so the simulator's own randomness costs only a few points. The rest is the model: our best ranking has AUC 0.865 (Path 8), what 80 % right decisions needs (fact 21), and the threshold now costs about a point (fact 24). |
 | 99 % of answers within a few points | 19.1 % of all failing tests within ±5 (42 % of the failures we find); median distance 6.6 on found failures | **Possible in principle at ±2.** The label noise (fact 7) is only 1–3 points. The limit is predicting the car, not the label. |
 | 99 % exact index | 3.7 % on failing tests, mostly the start failures | **Not possible.** The label jumps 1–3 points between car samples, so even a perfect model would hit it only about half of the time. |
 
@@ -355,20 +372,21 @@ allows**, and closer than the other tools.
 
 **Realistic targets for the submission, to measure progress:**
 
-| Metric (5-fold CV, 5 seeds) | Before Path 1 (`curve_danger`) | Now (`speed_hazard`, after Paths 6 and 5) | Path 4's best variant (not shipped) | Target 15 Jan |
-|---|---|---|---|---|
-| Right pass/fail decisions | 70.7 % | 73.4 % | **78.5 %** | 75 % or more |
-| Pass/fail AUC | 0.725 | 0.766 | **0.838** | 0.78 or more |
-| Failures found (recall) | 33 % | **45 %, precision 67 % (reached)** | **69 %, precision 69 %** | 45 % or more, at the same precision (about 65 %) |
-| Median distance, failures found | 11 points | **6.6 points (reached)** | **3.0 points** | 7 points or less |
-| Failing tests answered within ±10 points | 15.5 % | 32.3 % | **59.7 %** | 35 % or more |
-| Initialization / answer time | 2.7 s / 0.3 ms | 6 to 7 s / 1.3 to 1.8 ms | not measured; answers about 40 ms more (numpy trees) | under 10 s / about 1 ms |
+| Metric (5-fold CV, 5 seeds) | Before Path 1 (`curve_danger`) | Now (`speed_hazard`, after Paths 6 and 5) | Path 4's best variant (not shipped) | Path 8 with Path 4's ensemble (not shipped) | Target 15 Jan |
+|---|---|---|---|---|---|
+| Right pass/fail decisions | 70.7 % | 73.4 % | **78.5 %** | **79.1–80.0 %** | 75 % or more |
+| Pass/fail AUC | 0.725 | 0.766 | **0.838** | **0.864–0.865** | 0.78 or more |
+| Failures found (recall) | 33 % | **45 %, precision 67 % (reached)** | **69 %, precision 69 %** | **65–66 %, precision 72–73 %** | 45 % or more, at the same precision (about 65 %) |
+| Median distance, failures found | 11 points | **6.6 points (reached)** | **3.0 points** | **2 points** | 7 points or less |
+| Failing tests answered within ±10 points | 15.5 % | 32.3 % | **59.7 %** | **59–60 %** | 35 % or more |
+| Initialization / answer time | 2.7 s / 0.3 ms | 6 to 7 s / 1.3 to 1.8 ms | not measured; answers about 40 ms more (numpy trees) | not measured; 5 networks about 25–30 ms in a first numpy version, plus about 85 ms with Path 4's ensemble | under 10 s / about 1 ms |
 
-`speed_hazard` is 1.6 points short of the 75 % target; Path 4's candidate
-passes every accuracy target, so the target now depends on shipping it (team
-decisions, section 4). Its cost is the answer time. Our stretch goal of 80 %
-needs an AUC of about 0.865 (fact 21); no step we know of is expected to give
-that much.
+`speed_hazard` is 1.6 points short of the 75 % target; the candidates of
+Paths 4 and 8 pass every accuracy target, so the target now depends on
+shipping one (team decisions, section 4). Their cost is the answer time. Our
+stretch goal of 80 % is within Path 8's range, but not yet in every seed: the
+ranking it needs (AUC 0.865, fact 21) is reached, and the threshold is now the
+limit (fact 24).
 
 ---
 
@@ -395,14 +413,14 @@ failures, 67 false alarms; 58 of the misses have P(fail) below 0.25), and
 
 Done on 14 Dec (PRs #6 and #5): `speed_hazard` as the image default, Path 6,
 Path 7 (not shipped) and the first step of Path 5. Done on 15 Dec, as
-experiments (PR #8, not shipped): Path 4 and a probe of Path 2 (details
-below). The rest, ranked by expected gain for the effort, with
+experiments (PR #8, not shipped): Path 4 and a probe of Path 2; on 17 Dec,
+on the branch `feat/sequence-model`: Path 8 (details below). The rest, ranked by expected gain for the effort, with
 what we already measured:
 
 | # | Step | Evidence so far | Expected gain | Effort | Risk |
 |---|---|---|---|---|---|
-| 1 | **Ship Path 4's pre-trained model** | 78.5 % right decisions, +5.1 points, better in all 5 seeds; median distance 3.0; 60 % of failing tests within ±10 | about +5 points of right decisions | first three team decisions (rules, which collections, answer time; the licence is settled); then 2–3 days: a numpy tree evaluator with tests, the built-in model and threshold in the image | medium: the decisions; answers take about 7 ms (one model) to 85 ms (8 models) instead of 1.5 ms |
-| 2 | **Toward 80 %: better inputs for the boosted model** | 80 % needs AUC 0.865, the best is 0.840; the road context gave at most +0.006, the margin of Path 2 +0.002 | unknown; each input so far moved the AUC by less than 0.01 | 2–3 days per idea | high |
+| 1 | **Ship a pre-trained model: Path 8's networks, alone or with Path 4's ensemble** | Path 8: 79.1–80.0 % right decisions, +5.7 to +6.6 points, better than Path 4's best in every seed; median distance 2; 59–60 % of failing tests within ±10 | about +6 points of right decisions | first three team decisions (rules, which collections, answer time; the licence is settled); then 2–3 days: a fast numpy forward pass with tests (and Path 4's tree evaluator if the average keeps it), the built-in model and threshold in the image | medium: the decisions; answers take about 25–30 ms (5 networks, first numpy version), 85 ms more with Path 4's ensemble, instead of 1.5 ms |
+| 2 | **Toward a sure 80 %: a steadier threshold, or a better ranking** | Path 8 has the AUC that 80 % needs (0.865), but the rules lose 0.4–1.6 points to the best threshold (fact 24); 5 more networks of the same kind added +0.001 AUC | about half a point if the threshold steadies | 1–3 days per idea | high |
 | 3 | **Path 5, the rest: the built-in model** | without `Initialize`, `speed_hazard` answers with `curve_danger`'s built-in model; Path 4's model would be built in already | sensible answers without `Initialize` | half a day | low |
 | 4 | **Path 3: a "where" model inside the failing curve** | 15 % of found failures are more than 20 points off; 41 % within ±5 (with `speed_hazard`; Path 4's model already halves the median distance) | more answers within ±5 | 2–3 days | medium |
 
@@ -425,7 +443,15 @@ smaller than Path 4's.
 
 ### The steps in detail
 
-#### Ship Path 4's pre-trained model (team decisions, then 2–3 days)
+#### Ship a pre-trained model (team decisions, then 2–3 days)
+
+* **Now Path 8's networks** (see "Path 8" below): they rank better than Path
+  4's trees, and the 5 networks trained on all 34 collections rank alone as
+  well as 10 networks averaged with Path 4's ensemble. Everything below
+  applies to them too. Their numpy evaluator is a forward pass (written, it
+  gives PyTorch's logits; to be made faster) instead of a tree walker, and
+  for decision 3 they gain from all 34 collections when they know the
+  generator.
 
 * **What:** a gradient boosting hazard model on `speed_hazard`'s inputs (and
   the road context), trained once, before the submission, on the 18,168 roads
@@ -454,20 +480,20 @@ smaller than Path 4's.
 * **What it is not:** a lookup of roads. None of the training roads is one of
   ours (fact 18), and the model keeps tree weights only.
 
-#### Toward 80 %: better inputs for the boosted model (2–3 days per idea)
+#### Toward a sure 80 %: a steadier threshold, or a better ranking (1–3 days per idea)
 
-* **Why:** fact 21. The ranking is the limit, not the threshold: Path 4's
-  ensembles reach AUC 0.840, and 80 % needs about 0.865.
-* **What we know:** more roads gave the most (+0.064 AUC), and SensoDat has no
-  more Frenetic roads. The road context added −0.005 to +0.006 AUC,
-  depending on the model; the margin of Path 2 added 0.002 to one model and
-  made the best ensemble worse; the settings and the ensembles added up to
-  0.008 each.
-* **Ideas, none measured yet:** a finer description of the road around each
-  point (the curvature at every point from 25 behind to 50 ahead, instead of
-  window statistics); the AmbieGen roads with an input that names the
-  generator (more failures to learn from, without their bias); one margin
-  target per lane edge. Expect less than a point from each.
+* **Why:** fact 24. Path 8 has the ranking that 80 % needs (AUC 0.865), but
+  the threshold, chosen on 693 training roads, costs 0.4 to 1.6 points, and
+  the best possible threshold gives only 80.3–80.7 %.
+* **What we know:** each input of the boosted model moved its AUC by less
+  than 0.01; a network that reads the whole road gave +0.021, the AmbieGen
+  roads with an input that names the generator +0.003 more, and 5 more
+  networks of the same kind +0.001.
+* **Ideas, none measured yet:** a threshold rule with fewer numbers to learn
+  from 693 roads (the networks' calibration on Frenetic roads, corrected only
+  for the failure rate of the training roads); networks of other settings in
+  the average (dropout 0.2 ranked better on one group); one margin target per
+  lane edge as a second output of the network.
 
 #### Path 5: the rest (half a day)
 
@@ -498,6 +524,28 @@ smaller than Path 4's.
   off, usually in the wrong curve. A stated tolerance of a few points would
   make this matter.
 * **Measure:** within ±5 and ±10 on found failures, and the median distance.
+
+#### Path 8: a convolutional hazard model (done: not shipped yet)
+
+* **Result** (5 seeds × 5 folds; tables in
+  [experiments/README.md](../experiments/README.md#path-8-a-convolutional-hazard-model-trained-on-path-4s-roads)):
+  a 1D convolutional network (5 residual blocks of dilated convolutions that
+  see 62 road points each way, 125,000 numbers) over the same per-point inputs
+  as Path 4's boosted model, with the same hazard likelihood, trained on Path
+  4's roads and never on ours. Its settings, the AmbieGen roads and the blend
+  weight were chosen on held-out Frenetic roads, where it ranks better than
+  boosting in every group (AUC 0.893 against 0.862). On our roads: AUC 0.861
+  (5 networks, Frenetic roads), 0.863 (10) and 0.864 (5, all 34 collections,
+  each road flagged with its generator). Averaged with Path 4's ensemble:
+  79.1–80.0 % right decisions with the shipped threshold rule (78.9–79.8 %
+  with the other two), better than Path 4's best in every seed, with a median
+  distance of 2 points.
+* **What else we learned:** the hand-made curve inputs still help the network;
+  the AmbieGen roads help it when it knows the generator; a numpy forward pass
+  gives PyTorch's logits within 6e-6; the threshold is now the limit (fact
+  24).
+* **Caveat:** two blend weights that tie on Frenetic roads differ by 0.9 points
+  on ours, so expect about 79–80 % on new roads of this kind.
 
 #### Path 4: more training data (done: not shipped yet)
 
@@ -642,6 +690,9 @@ All of these were cross-validated on SensoDat:
 | Path 4: a gradient boosting speed model (8,502 roads) for the boosted hazard model | **Worse:** AUC 0.822 against 0.837 with the splines. |
 | Path 4: a better threshold rule | Not where the gap is: the best single threshold, chosen on all test roads, gives the boosted models at most 78.8 %. |
 | Path 2 probe: the predicted margin to the lane edge as hazard inputs | +0.002 AUC for one boosted model, −0.006 for the 8-model ensemble. Stopped. |
+| Path 8: the network without the hand-made curve inputs (signed curvature, curvature dynamics, speed and road context only) | **Worse** on held-out Frenetic roads: AUC 0.884 against 0.891. |
+| Path 8: 5 more networks of the same kind (another split of the groups) | AUC +0.001 on our roads; about the same right decisions. |
+| Path 8: a fixed threshold of 0.5 for the networks | **Worse:** 77.7–78.5 %, against 79–80 % with the rules. The networks learn on roads that fail less often than ours. |
 
 **Lesson:** the per-point hazard structure of `curve_danger` is the right
 backbone. Better per-point inputs paid off when they came from what the car
@@ -650,16 +701,19 @@ gains can only come from modelling the **extremes** of the car's behaviour,
 not its average, and near misses are not simply small failures. Path 4 adds:
 the biggest gain came from **more roads with a flexible model**, not from new
 inputs; and with 18,000 roads even the extremes of the drift are learnable,
-but the boosted hazard model already knows what they tell.
+but the boosted hazard model already knows what they tell. Path 8 adds: a
+model that reads the whole road ranks better than more inputs for a
+point-by-point model, and once the ranking is there, the threshold becomes the
+limit.
 
 ### Suggested plan until 15 January 2027
 
 | Week | Focus |
 |---|---|
 | 13 Dec | **Done:** the base (PRs #1–#3); Path 1, shipped as `speed_hazard` (PR #4). Probes for the next steps. |
-| 14–20 Dec | **Done:** `speed_hazard` as the image default; Path 6 (road start); Path 7 (physics speed profile, not shipped); Path 5's first step, the threshold (PRs #6 and #5); Path 4 and the probe of Path 2 (experiments, PR #8); the name, CurveCut, the image on ghcr.io (`v1.0.1`), the licence (GPL-3.0-or-later) and the authors in the README (17 Dec). **Next:** the team decisions on Path 4's model (rules, which roads, answer time). |
-| 21–27 Dec | If the team says yes: ship Path 4's model (numpy tree evaluator, built-in model and threshold, tests, official run). If not: `speed_hazard` stays, and the time goes to Path 3 and the rest of Path 5. |
-| 28 Dec – 3 Jan | The rest of Path 5 (built-in weights; Path 4's model at OOB threshold 0.25). One idea toward 80 % (better inputs for the boosted model) if time allows. |
+| 14–20 Dec | **Done:** `speed_hazard` as the image default; Path 6 (road start); Path 7 (physics speed profile, not shipped); Path 5's first step, the threshold (PRs #6 and #5); Path 4 and the probe of Path 2 (experiments, PR #8); the name, CurveCut, the image on ghcr.io (`v1.0.1`), the licence (GPL-3.0-or-later) and the authors in the README (17 Dec); Path 8 (experiments, branch `feat/sequence-model`, 17 Dec). **Next:** the team decisions on the pre-trained model (rules, which roads, answer time). |
+| 21–27 Dec | If the team says yes: ship the pre-trained model (Path 8's networks and a fast numpy forward pass, with or without Path 4's trees; built-in model and threshold, tests, official run). If not: `speed_hazard` stays, and the time goes to Path 3 and the rest of Path 5. |
+| 28 Dec – 3 Jan | The rest of Path 5 (built-in weights; the pre-trained model at OOB threshold 0.25). One idea toward a sure 80 % (a steadier threshold) if time allows. |
 | 4–10 Jan | Path 3 if time allows. Feature freeze, regenerate built-in weights, final CV and official run. |
 | 11–15 Jan | Submission: tag the final version (the tag publishes the image), offline check, pull request to the competition repository. |
 
@@ -685,10 +739,11 @@ uv run python experiments/path5_threshold.py --part cv           # Path 5's thre
 uv run python experiments/path4_more_data.py --part fetch        # Path 4: once, 12.9 GB; then --part overlap, transfer, cv
 uv run --with scikit-learn python experiments/path4_more_data.py --part boost   # Path 4's boosted models, about 10 minutes
 uv run --with scikit-learn python experiments/path2_margins.py   # the probe of Path 2, about 20 minutes
+uv run --with scikit-learn python experiments/path8_sequence_model.py --part inputs   # Path 8; then --part train (--with torch), blend, evaluate
 uv run python experiments/next_steps_probes.py --part records    # then --part mistakes, road-start, learning-curve, ...
 ```
 
-Paths 1, 2 (probe), 4, 5, 6 and 7 and the probes for the next steps are in
+Paths 1, 2 (probe), 4, 5, 6, 7 and 8 and the probes for the next steps are in
 `experiments/`, with every command and table in
 [experiments/README.md](../experiments/README.md).
 The older probes behind facts 2–7 and the first rows of "What we already tried"
