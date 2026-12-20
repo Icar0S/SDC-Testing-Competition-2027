@@ -308,8 +308,9 @@ To draw one test (lane, trajectory, observed and predicted OOB point) as a PNG:
 - [x] Self-contained **`tool/`** directory with its own `Dockerfile`
 - [x] **`LICENSE.md`** in `tool/`: GPL-3.0, the license of the competition repository (see [License](#license))
 - [x] Tool name: **CurveCut** (`TOOL_NAME` in `tool/src/sdc_minimizer/config.py`)
-- [x] **Pre-built image** on ghcr.io, public, linked in `tool/README.md` (`v1.0.1`, with the license inside, since 17 Dec; `v1.2.0`, with `conv_stack`, once its tag is pushed; tag the final version before the deadline, see [Publishing the image](#publishing-the-image))
+- [x] **Pre-built image** on ghcr.io, public, linked in `tool/README.md` (`v1.0.1`, with the license inside, since 17 Dec; `v1.2.0`, with `conv_stack`, since 20 Dec; tag the final version before the deadline, see [Publishing the image](#publishing-the-image))
 - [x] Authors listed ([Authors](#authors))
+- [ ] **Pull request** to the competition repository, with `tool/` as `tools/minimizers/CurveCut/` (see [Submitting to the competition](#submitting-to-the-competition))
 - [ ] GPU: not used yet. If a model needs it, switch the base image (see the note in `tool/Dockerfile`)
 
 ## Publishing the image
@@ -348,6 +349,40 @@ Give the organizers the version tag, never `latest`: `latest` moves with every
 release, while a version tag stays what we submitted. The workflow's summary
 page also shows the image digest (`@sha256:...`), which names the exact bytes.
 
+## Submitting to the competition
+
+The competition asks for a pull request to its repository with the tool, a
+`LICENSE.md` and a link to a pre-built image
+([competition-rules.md](docs/competition-rules.md#submission)). Tools go in
+`tools/minimizers/`, so ours is `tools/minimizers/CurveCut/`: a copy of the
+files git tracks in `tool/`, which builds on its own.
+
+1. **Fork** [christianbirchler-org/sdc-testing-competition](https://github.com/christianbirchler-org/sdc-testing-competition)
+   on GitHub (once).
+2. **Copy `tool/` into a branch of the fork.** The clone goes in `.cache/`,
+   which git ignores; `git archive` copies only tracked files:
+
+   ```bash
+   git clone https://github.com/Icar0S/sdc-testing-competition .cache/submission/sdc-testing-competition
+   cd .cache/submission/sdc-testing-competition
+   git switch -c submit-curvecut            # later updates: git switch submit-curvecut
+   rm -rf tools/minimizers/CurveCut && mkdir -p tools/minimizers/CurveCut
+   git -C ../../.. archive HEAD:tool | tar -x -C tools/minimizers/CurveCut
+   docker build -t curvecut-submission tools/minimizers/CurveCut   # the copy builds alone
+   git add tools/minimizers/CurveCut
+   git commit -m "Add CurveCut, a test minimizer for ICST 2027"
+   git push -u origin submit-curvecut
+   ```
+
+3. **Open the pull request** from the fork's `submit-curvecut` branch to
+   `main` of the competition repository, titled
+   `[ICST 2027] Tool Submission: CurveCut`. Give the image's version tag and
+   digest (never `latest`), the license and the tool directory.
+4. **To update it before the deadline:** publish a new version (see
+   [Publishing the image](#publishing-the-image)), repeat step 2 on the same
+   branch, and change the image tag in the pull request's description. The
+   organizers evaluate the most recent version after the deadline.
+
 ## Troubleshooting
 
 | Problem | Fix |
@@ -358,6 +393,7 @@ page also shows the image digest (`@sha256:...`), which names the exact bytes.
 | `Cannot connect to the Docker daemon` | Start Docker Desktop (or `sudo systemctl start docker`) and wait until it is ready |
 | `port is already allocated` / `address already in use` on 50051 | Another tool is running: `docker ps`, then `make docker-stop`; or use `make docker-run PORT=50052` and `TARGET=localhost:50052` |
 | gRPC `failed to connect to all addresses` / `no tool answering` | Start the tool first (`make docker-run` or `make serve`) and check its log |
+| `make eval-official` stops at *evaluator name* with `StatusCode.UNAVAILABLE ... Connection refused` | No tool is listening on 50051. `make docker-check-offline` removes its own container when it ends, so start one in a second terminal: `make docker-run` (or `make docker-run IMAGE=ghcr.io/icar0s/curvecut:v1.2.0`), wait for `CurveCut listening`, then run `make eval-official` again |
 | The official evaluator cannot reach `localhost:50051` (Docker Desktop) | Our scripts publish the port with `-p`, which `--net=host` containers can reach. If that still fails, enable *Settings → Resources → Network → Enable host networking*, or use `make eval-official TOOL_URI=host.docker.internal:50051` |
 | MongoDB `ServerSelectionTimeoutError` | Run `make sensodat-up`. It is idempotent and restarts the `sdc-mongo` container |
 | Port 27017 is taken by a local MongoDB | `make sensodat-up MONGO_PORT=27018`, then pass `ARGS="--mongo-uri mongodb://localhost:27018"` to the eval commands and `SENSODAT_URI=mongodb://localhost:27018` to `make eval-official` |
