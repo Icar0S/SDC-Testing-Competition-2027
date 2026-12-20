@@ -10,8 +10,8 @@ so the test can be cut there.
 ## Pre-built image
 
 ```bash
-docker pull ghcr.io/icar0s/curvecut:v1.1.0
-docker run --rm --net=host ghcr.io/icar0s/curvecut:v1.1.0   # serves gRPC on port 50051
+docker pull ghcr.io/icar0s/curvecut:v1.2.0
+docker run --rm --net=host ghcr.io/icar0s/curvecut:v1.2.0   # serves gRPC on port 50051
 ```
 
 Each version is published once, from the git tag of the same name. `latest`
@@ -47,7 +47,7 @@ All settings have defaults; override them with `docker run -e NAME=value`.
 
 | Variable            | Default         | Meaning                                                |
 |---------------------|-----------------|--------------------------------------------------------|
-| `SDC_STRATEGY`      | `conv_hazard`   | Prediction strategy (`never_fails`, `random_point`, `max_curvature`, `curve_danger`, `speed_hazard`, `conv_hazard`) |
+| `SDC_STRATEGY`      | `conv_stack`    | Prediction strategy (`never_fails`, `random_point`, `max_curvature`, `curve_danger`, `speed_hazard`, `conv_hazard`, `conv_stack`) |
 | `SDC_PORT`          | `50051`         | gRPC port                                              |
 | `SDC_OOB_THRESHOLD` | `0.5`           | OOB threshold used to label `Initialize` data          |
 | `SDC_SEED`          | unset           | Seed for random strategies                             |
@@ -61,7 +61,7 @@ All settings have defaults; override them with `docker run -e NAME=value`.
   the error and answers `ok=false` without crashing.
 * **`Minimize`** works with or without `Initialize`. It always answers a valid
   index in `[-1, n-1]`, echoes the `testId`, and answers `-1` on any error.
-* **Current strategy (`conv_hazard`):** a hazard model over the road points:
+* **Current strategy (`conv_stack`):** a hazard model over the road points:
   the probability that the car leaves its lane at each point, given that it
   has not left it before. Every point is described by its curve (sharpness,
   entry and exit, S-bends, the straight before it), the curvature around it
@@ -78,11 +78,20 @@ All settings have defaults; override them with `docker run -e NAME=value`.
   AmbieGen roads, all run with risk factor 1.5 and 120 km/h), and never on
   `campaign_11_frenetic`. The training code is in the parent repository
   (`experiments/path8_sequence_model.py`).
-* **`Initialize` only chooses the threshold**, by a calibration of the
-  probabilities on the streamed tests (where they fail half of the time).
-  With fewer than 10 failing or 10 passing tests, and without `Initialize`,
-  a built-in threshold answers. It was chosen the same way on the 866 tests
-  of `campaign_11_frenetic`.
+* **`Initialize` corrects the pass/fail decision for the campaign.** The
+  networks never saw the tests `Initialize` streams. From those tests the tool
+  fits a second, simpler hazard model, `speed_hazard`: a speed model of the
+  recorded trajectories, then a logistic hazard model. A logistic regression
+  of each test's outcome on both models' probability of failing (three
+  numbers) gives the probability `Minimize` compares with a threshold. The
+  threshold is where the streamed tests fail half of the time. The networks
+  alone still choose the answer's road point. With the second model,
+  `Initialize` on 866 tests takes about 18 s (13 s without it); an answer
+  takes about 11 ms either way.
+* **Without `Initialize`**, or with fewer than 10 failing or 10 passing tests,
+  the networks decide alone, with a built-in threshold chosen on the 866 tests
+  of `campaign_11_frenetic`. They also decide alone when the second model
+  gets no positive weight.
 * **Other OOB thresholds:** the networks learned the labels at 0.5. With
   `SDC_OOB_THRESHOLD` set to another value, the tool uses `speed_hazard`,
   which learns everything from the `Initialize` tests: a speed model of the
