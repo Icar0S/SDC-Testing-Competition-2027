@@ -3,13 +3,14 @@
 *In English: [status-and-roadmap.md](status-and-roadmap.md). As duas versões
 dizem a mesma coisa; atualize as duas juntas.*
 
-*Última atualização: 2026-12-19, com o `conv_hazard`, as redes do Caminho 8
-entregues como padrão da imagem na branch `feat/ship-networks` (`v1.1.0`
-depois do merge e da tag), e o que os organizadores disseram no fórum da
-competição (seção 1). Os experimentos do Caminho 8 estão no `main` desde o
-PR #9; o nome da ferramenta, CurveCut, a imagem dela no ghcr.io (`v1.0.1`), a
-licença, GPL-3.0, e os autores desde 17/12. Salvo indicação, os números são
-do SensoDat `campaign_11_frenetic` com o limiar OOB padrão de 0,5.*
+*Última atualização: 2026-12-20, com o `conv_stack`, o modelo da campanha do
+Caminho 9 entregue como padrão da imagem na branch `feat/conv-stack`
+(`v1.2.0` depois do merge e da tag), e as primeiras rodadas do avaliador
+oficial nas imagens do `conv_hazard` e do `conv_stack`. O `conv_hazard`, as
+redes do Caminho 8, está no `main` desde o PR #10 (20/12); o nome da
+ferramenta, CurveCut, a imagem dela no ghcr.io (`v1.0.1`), a licença,
+GPL-3.0, e os autores desde 17/12. Salvo indicação, os números são do
+SensoDat `campaign_11_frenetic` com o limiar OOB padrão de 0,5.*
 
 Esta página responde a três perguntas: o que estamos construindo, onde estamos,
 e quais próximos passos podem nos levar mais perto da melhor ferramenta
@@ -17,20 +18,24 @@ possível.
 
 ## Em resumo
 
-* **Agora:** o `conv_hazard` acerta **79,1 %** das decisões de passa/falha
-  (sempre `-1`: 65,5 %; o `speed_hazard`, padrão da imagem até a `v1.0.1`:
-  73,4 %). Nas falhas que ele encontra, a resposta fica a uma mediana de **2
-  pontos da estrada** do ponto verdadeiro. Ele é o padrão da imagem Docker a
-  partir da `v1.1.0`.
-* **Novo em 19/12, o `conv_hazard` (o Caminho 8 entregue):** cinco pequenas
-  redes convolucionais, pré-treinadas em 30.628 estradas de 34 outras
-  coleções do SensoDat e nunca nas nossas, rodam em numpy dentro da imagem
-  (2,4 MB de pesos, nenhum framework de aprendizado de máquina). O
-  `Initialize` só escolhe o limiar de passa/falha delas; sem ele, responde um
-  limiar embutido. A ferramenta dá as respostas do experimento (79,0 % com a
-  seed 42), e 78,9 % no fluxo oficial (`speed_hazard`: 75,1 %). O custo é o
-  tempo: cerca de 11 ms por resposta em vez de 1–2 ms, e 13 s de
-  `Initialize` em vez de 5–6 s.
+* **Agora:** o `conv_stack` acerta **80,35 %** das decisões de passa/falha em
+  10 seeds, 80 % ou mais em 9 delas (sempre `-1`: 65,5 %; o `speed_hazard`,
+  padrão da imagem até a `v1.0.1`: 73,4 %; o `conv_hazard`, na `v1.1.0`:
+  79,2 % nas mesmas 10 seeds). Nas falhas que ele encontra, a resposta fica a
+  uma mediana de **2 pontos da estrada** do ponto verdadeiro. Ele é o padrão
+  da imagem Docker a partir da `v1.2.0`.
+* **Novo em 20/12, o `conv_stack` (Caminho 9):** as cinco redes do
+  `conv_hazard` (pré-treinadas em 30.628 estradas de 34 outras coleções do
+  SensoDat, rodando em numpy; o Caminho 8, entregue em 19/12), com a decisão
+  de passa/falha corrigida para a campanha. As redes nunca viram as nossas
+  estradas e deixam passar o que elas têm de novo: das 446 estradas a que
+  dão P(falha) abaixo de 0,1, 10,8 % falham, contra 2,9 % nas estradas
+  Frenetic com que aprenderam (fato 28). Por isso o `Initialize` também
+  treina um `speed_hazard` com os testes da campanha, e uma regressão
+  logística junta os logits dos dois modelos na decisão; a resposta continua
+  a mediana das redes. No avaliador oficial: **81,1 %** de decisões certas
+  (`conv_hazard`: 78,9 %). O custo: o `Initialize` leva cerca de 18 s na
+  imagem em vez de 13 s; uma resposta continua levando cerca de 11 ms.
 * **O time decidiu em 19/12** entregar um modelo treinado com outras coleções
   do SensoDat. Nem o `2027.md` nem o fórum proíbem ou permitem isso, e a única
   outra submissão de 2027 até agora, a IM4SDC, também entrega uma rede
@@ -41,39 +46,37 @@ possível.
   `1/|i_oob - î|`, ou uma distância em metros. Como um `-1` conta não foi
   dito. Para uma pontuação assim, o ponto mediano que respondemos é tão bom
   quanto as alternativas que testamos (fato 25).
-* **A lacuna continua na decisão de passa/falha.** Com a seed 42, 182 das
-  866 decisões estão erradas: 103 falhas que deixamos passar e 79 alarmes
+* **A lacuna continua na decisão de passa/falha.** Com a seed 42, 170 das
+  866 decisões estão erradas: 94 falhas que deixamos passar e 76 alarmes
   falsos.
-* **Os 80 % estão ao alcance, mas ainda não garantidos.** Com 35 % de testes
-  com falha, 80 % de decisões certas exige um AUC de cerca de 0,865, e as
-  redes têm 0,864. Mas o limiar, escolhido em 693 estradas de treino, custa de
-  0,4 a 1,6 ponto: mesmo o melhor limiar escolhido em todas as estradas de
-  teste de uma vez dá ao Caminho 8 só 80,3–80,7 %. Na média com o ensemble do
-  Caminho 4, as redes acertaram 79,1–80,0 %, conforme um peso de mistura que
-  as outras coleções não conseguiram escolher; o `conv_hazard` as entrega
-  sozinhas.
+* **O limiar não era o limite** (fato 27, que corrige o fato 24). O melhor
+  limiar escolhido em todas as estradas de teste prometia 80,25 % ao
+  `conv_hazard`, mas isso é o otimismo de escolher com as respostas na mão:
+  em 20 outras campanhas Frenetic, o melhor limiar de cada campanha supera o
+  calibrado em 0,79 ponto, nas 20, e sete outras regras de limiar ganham no
+  máximo 0,06. O ponto veio de um modelo da campanha (`conv_stack`).
 * **Melhores próximos passos, em ordem** (detalhes na
   [seção 4](#4-próximos-passos)):
-  1. fazer o merge, criar a tag `v1.1.0` e rodar o avaliador oficial na
-     imagem;
-  2. rumo aos 80 % garantidos: um limiar mais estável, ou uma ordenação ainda
-     melhor;
-  3. o `conv_hazard` no limiar OOB 0,25: redes treinadas com esses rótulos
-     (hoje quem responde lá é o `speed_hazard`).
+  1. fazer o merge, criar a tag `v1.2.0` e submeter: o time decidiu em 20/12
+     fechar o escopo quando chegasse aos 80 %;
+  2. as redes no limiar OOB 0,25 (hoje quem responde lá é o `speed_hazard`);
+  3. o Caminho 3, um modelo de "onde" dentro da curva que falha.
 * **Resolvido:** o Caminho 2 (extremos do desvio lateral) para depois do
   diagnóstico. O modelo de velocidade com gradient boosting do Caminho 7
   piorou o modelo do Caminho 4. As árvores do Caminho 4, na média com as redes
-  no peso que as outras coleções escolhem, não acrescentam nada.
+  no peso que as outras coleções escolhem, não acrescentam nada, e uma regra
+  de limiar mais estável também não (Caminho 9).
 
 ## Nosso progresso até agora
 
-Tudo isto, menos a última linha, já está no `main` (PRs #1 a #9); a última
-linha está na branch `feat/ship-networks`. As linhas em itálico são
+Tudo isto, menos a última linha, já está no `main` (PRs #1 a #10); a última
+linha está na branch `feat/conv-stack`. As linhas em itálico são
 experimentos, não entregues na imagem. O repositório começou em 10/12. Os
-números são da validação cruzada com 5 folds e 5 seeds, no limiar OOB 0,5, da
-melhor estratégia de cada etapa (o `curve_danger` na base, depois o
-`speed_hazard`, depois o `conv_hazard`). O avaliador oficial treina e testa
-nos mesmos 866 testes, então os números dele são um pouco otimistas.
+números são da validação cruzada com 5 folds e 5 seeds, no limiar OOB 0,5 (10
+seeds para o `conv_stack`; as 5 primeiras dão os mesmos 80,35 %), da melhor
+estratégia de cada etapa (o `curve_danger` na base, depois o `speed_hazard`,
+depois o `conv_hazard`, depois o `conv_stack`). O avaliador oficial treina e
+testa nos mesmos 866 testes, então os números dele são um pouco otimistas.
 
 | Merge em | PR | O que entrou | Decisões certas | Distância mediana | Testes com falha a até ±10 | Avaliador oficial |
 |---|---|---|---|---|---|---|
@@ -83,17 +86,20 @@ nos mesmos 866 testes, então os números dele são um pouco otimistas.
 | 14/12 | #5 | Caminho 5, primeiro passo: o limiar calibrado; Caminho 7, o perfil físico (não entregue) | 73,4 % | 6,6 pontos | 32,3 % | 75,1 % |
 | 15/12 | #8 | *Caminho 4: um modelo de hazard com gradient boosting pré-treinado nas outras coleções Frenetic (não entregue)* | *78,5 %* | *3,0 pontos* | *59,7 %* | *não rodado* |
 | 19/12 | #9 | *Caminho 8: um modelo de hazard convolucional pré-treinado nas 34 coleções, sozinho ou na média com o ensemble do Caminho 4* | *79,1–80,0 %* | *2 pontos* | *59–60 %* | *não rodado* |
-| *sem merge* | *branch* | O `conv_hazard`, padrão da imagem: as 5 redes do Caminho 8 sozinhas, em numpy | **79,1 %** | **2 pontos** | 59,5 % | 78,9 % no fluxo dele (`--split none`); o avaliador em si ainda não rodou |
+| 20/12 | #10 | O `conv_hazard`, padrão da imagem na `v1.1.0`: as 5 redes do Caminho 8 sozinhas, em numpy | 79,1 % | 2 pontos | 59,5 % | 78,9 % |
+| *sem merge* | *branch* | O `conv_stack`, padrão da imagem a partir da `v1.2.0`: as redes do `conv_hazard`, com a decisão de passa/falha corrigida no `Initialize` por um `speed_hazard` da campanha (Caminho 9) | **80,35 %** | **2 pontos** | **61,7 %** | **81,1 %** |
 
-* **Desde a base:** +8,4 pontos de decisões certas, a distância mediana caiu
-  de 11 para 2 pontos, e quase quatro vezes mais testes com falha respondidos
-  a até ±10 pontos (15,5 % → 59,5 %).
+* **Desde a base:** cerca de +9,7 pontos de decisões certas, a distância
+  mediana caiu de 11 para 2 pontos, e quatro vezes mais testes com falha
+  respondidos a até ±10 pontos (15,5 % → 61,7 %).
 * **A estratégia da imagem:** o `max_curvature` até o PR #6 (43,1 % de
   decisões certas, abaixo de sempre `-1`), depois o `speed_hazard` até a
-  `v1.0.1`, e o `conv_hazard` a partir da `v1.1.0`.
-* **Meta para 15/01:** 75 % de decisões certas (seção 3), superada pelo
-  `conv_hazard` em todas as seeds. A nossa meta ambiciosa, 80 %, ainda não é
-  alcançada em todas as seeds (79,0–79,6 %).
+  `v1.0.1`, o `conv_hazard` na `v1.1.0` (com merge, sem tag) e o
+  `conv_stack` a partir da `v1.2.0`.
+* **Meta para 15/01:** 75 % de decisões certas (seção 3), superada em todas
+  as seeds desde o `conv_hazard`. A nossa meta ambiciosa, 80 %, é alcançada
+  pelo `conv_stack`: 80,35 % na média, 80 % ou mais em 9 de 10 seeds (79,45 %
+  na décima), e 81,1 % no avaliador oficial.
 
 Os caminhos do roadmap:
 
@@ -106,7 +112,8 @@ Os caminhos do roadmap:
 | 5. Robustez e estabilidade | Primeiro passo, o limiar: **feito e entregue** (PR #5). O modelo embutido: **feito** com o `conv_hazard` (redes, modelo de velocidade e limiar embutidos). Aberto: as redes no limiar OOB 0,25 |
 | 6. Falhas na largada | **Feito e entregue** (PR #6) |
 | 7. Um perfil físico de velocidade | Feito, **não entregue** (PR #5): fica no código, desligado. O modelo de velocidade com gradient boosting que ele tentou igualar foi descartado (ele piorou o modelo do Caminho 4) |
-| 8. Um modelo de hazard convolucional que lê a estrada inteira | **Feito** (PR #9) e **entregue** como `conv_hazard` (branch `feat/ship-networks`): AUC 0,864, 79,1 % de decisões certas |
+| 8. Um modelo de hazard convolucional que lê a estrada inteira | **Feito** (PR #9) e **entregue** como `conv_hazard` (PR #10): AUC 0,864, 79,1 % de decisões certas; as redes dele respondem também no `conv_stack` |
+| 9. Um modelo da campanha no `Initialize` | **Feito e entregue** como `conv_stack` (branch `feat/conv-stack`): 80,35 % de decisões certas. Um limiar mais estável, testado antes, não ganha nada (fato 27) |
 
 ---
 
@@ -187,9 +194,9 @@ estamos perto dos limites que os dados permitem (seção 3).
 
 | Critério | Agora | Veredito |
 |---|---|---|
-| Tempo de inicialização | `conv_hazard`: cerca de 13 s para treinar com 866 testes no próprio processo; ele roda as redes em todas as estradas para escolher o limiar (`speed_hazard`: 5–6 s) | **Aceitável.** Acima da nossa meta de 10 s; dá para rodar as redes em menos estradas, se precisar. |
-| Tempo de minimização | `conv_hazard`: cerca de 11 ms por estrada na ferramenta, a maior parte nas 5 redes (`speed_hazard`: de 1,3 a 1,8 ms). Com o avaliador, o MongoDB e o Docker, o `speed_hazard` levava de 7 a 8 ms; o `conv_hazard` ainda não foi medido ali. | **O preço do acerto.** Nenhum peso de tempo contra acerto foi publicado. |
-| Acurácia | `conv_hazard`: **79,1 %** de decisões certas de passa/falha em 5 seeds (65,5 % para sempre `-1`, 73,4 % para o `speed_hazard`); **2 pontos da estrada** de distância mediana nas falhas encontradas (6,6 no `speed_hazard`) | **Acima da nossa meta de 75 %.** A meta ambiciosa de 80 % agora depende do limiar (fato 24). |
+| Tempo de inicialização | `conv_stack`: cerca de 18 s na imagem para 866 testes (15,6 s de treino): ele roda as redes em todas as estradas e treina um `speed_hazard` com a campanha (`conv_hazard`: 13 s; `speed_hazard`: 5–6 s) | **Aceitável.** Acima da nossa meta de 10 s; é feito uma vez por campanha. |
+| Tempo de minimização | cerca de 11 ms por estrada na imagem, a maior parte nas 5 redes; 17,3 ms por teste na rodada oficial, com o MongoDB e o Docker (`speed_hazard`: de 1,3 a 1,8 ms na ferramenta, de 7 a 8 ms com o avaliador) | **O preço do acerto.** Nenhum peso de tempo contra acerto foi publicado. |
+| Acurácia | `conv_stack`: **80,35 %** de decisões certas de passa/falha em 10 seeds (65,5 % para sempre `-1`, 73,4 % para o `speed_hazard`, 79,2 % para o `conv_hazard`); 81,1 % no avaliador oficial; **2 pontos da estrada** de distância mediana nas falhas encontradas (6,6 no `speed_hazard`) | **Na nossa meta ambiciosa de 80 %**, em 9 de 10 seeds; acima da meta de 75 % em todas. |
 
 ### O que está construído
 
@@ -209,7 +216,7 @@ estamos perto dos limites que os dados permitem (seção 3).
 * **CI no GitHub Actions** roda lint, testes, checagem de stubs e lock
   atualizados, a checagem offline do Docker e uma checagem semanal contra o
   repositório oficial.
-* **Seis estratégias**, escolhidas com `SDC_STRATEGY` (tabela abaixo).
+* **Sete estratégias**, escolhidas com `SDC_STRATEGY` (tabela abaixo).
 * **Experimentos** (`experiments/`) que podem ser rodados de novo, com os
   resultados em [experiments/README.md](../experiments/README.md).
 
@@ -225,13 +232,15 @@ Validação cruzada com 5 folds (`make eval-local STRATEGY=<nome>`), 866 testes,
 | `max_curvature` | curva mais fechada, se for fechada o bastante | 43,1 % | 21 pontos | 718 (262) | 13,3 % |
 | `curve_danger` | modelo de hazard por ponto, a partir da forma da curva, depois de uma checagem da largada | 71,6 % | 10 pontos | 159 (106) | 60,0 % |
 | `speed_hazard` | `curve_danger` + dinâmica da curvatura + a velocidade prevista do carro em cada curva + estradas que passam logo atrás da própria largada; um limiar calibrado | 74,0 % | 7 pontos | 194 (134) | 59,8 % |
-| **`conv_hazard`** | cinco redes convolucionais pré-treinadas em outras coleções do SensoDat, com as entradas do `speed_hazard` e o contexto da estrada; o `Initialize` só escolhe o limiar | **79,0 %** | **2 pontos** | 275 (196) | 59,6 % |
+| `conv_hazard` | cinco redes convolucionais pré-treinadas em outras coleções do SensoDat, com as entradas do `speed_hazard` e o contexto da estrada; o `Initialize` só escolhe o limiar | 79,0 % | 2 pontos | 275 (196) | 59,6 % |
+| **`conv_stack`** | as redes e as respostas do `conv_hazard`; o `Initialize` também treina um `speed_hazard` e junta os dois na decisão de passa/falha | **80,4 %** | **2 pontos** | 281 (205) | 60,5 % |
 
-Estes números são da seed 42. Em 5 seeds, o `conv_hazard` acerta 79,1 % das
-decisões (79,0–79,6 % por seed), o `speed_hazard` 73,4 % e o `curve_danger`
-71,5 %; as distâncias medianas deles são de 2, de 6 a 7 e de 9 a 10 pontos em
-todas as seeds. A seed 42 fica perto da média no `conv_hazard`, um pouco acima
-dela no `speed_hazard` (74,0 % contra 73,4 %).
+Estes números são da seed 42. Em 10 seeds, o `conv_stack` acerta 80,35 % das
+decisões (79,45–80,72 % por seed) e o `conv_hazard` 79,21 % (78,98–79,56 %);
+em 5 seeds, o `speed_hazard` 73,4 % e o `curve_danger` 71,5 %. As distâncias
+medianas deles são de 2, 2, de 6 a 7 e de 9 a 10 pontos em todas as seeds. A
+seed 42 fica perto da média no `conv_stack` e no `conv_hazard`, um pouco
+acima dela no `speed_hazard` (74,0 % contra 73,4 %).
 
 O avaliador oficial treina e testa nos mesmos 866 testes, então os números dele
 são um pouco otimistas:
@@ -240,7 +249,12 @@ são um pouco otimistas:
 |---|---|---|---|
 | `curve_danger` | 72,7 % | 10 pontos | 157 (110) |
 | `speed_hazard` | 75,1 % | 6 pontos | 201 (142) |
-| `conv_hazard` (o fluxo dele no próprio processo, `--split none`; o avaliador em si ainda não rodou) | **78,9 %** | **2 pontos** | 274 (195) |
+| `conv_hazard` (o avaliador na imagem, 20/12) | 78,9 % | 2 pontos | 274 (195) |
+| **`conv_stack`** (o avaliador na imagem, 20/12) | **81,1 %** | **2 pontos** | 277 (206) |
+
+Na imagem, o `conv_stack` também responde 62,2 % dos testes com falha a até
+±10 pontos da estrada e 11,0 % exatamente, com precisão de 74,4 % e recall de
+68,9 %. O fluxo dele no próprio processo (`--split none`) dá os mesmos 81,1 %.
 
 Com o limiar ajustado, antes do Caminho 5, o `speed_hazard` acertava 75,4 %
 aqui; o limiar ajustado é o melhor possível nas estradas em que foi ajustado.
@@ -302,9 +316,28 @@ Antes do Caminho 6 eles acertavam 72,2 % e 74,2 %.
 4. A checagem da largada e a resposta mediana são as do `speed_hazard`. Num
    limiar OOB diferente de 0,5, o `conv_hazard` é o `speed_hazard`.
 
-> **O padrão da imagem:** o `conv_hazard` a partir da `v1.1.0`
-> (`SDC_STRATEGY=conv_hazard` no `tool/Dockerfile`); o `speed_hazard` de 14/12
-> até a `v1.0.1`.
+**O que o `conv_stack` acrescenta** (Caminho 9, veja
+[experiments/README.md](../experiments/README.md#path-9-toward-a-sure-80--the-threshold-and-a-model-of-the-campaign)):
+1. No `Initialize`, depois do limiar do `conv_hazard`, ele treina um
+   `speed_hazard` com os mesmos testes: um modelo de hazard desta campanha,
+   a partir das estradas dela.
+2. Uma regressão logística do resultado das estradas de treino em
+   `[1, logit(P(falha) das redes), logit(P(falha) do speed_hazard)]`, com a
+   penalidade L2 do `speed_hazard`, dá a P(falha) da decisão. Os pesos quase
+   não mudam entre os folds: um intercepto de cerca de 0,69, 0,60 no logit
+   das redes e 0,31 no do `speed_hazard`. As redes lideram, e o modelo da
+   campanha as corrige.
+3. Ele prevê uma falha onde essa P(falha) combinada chega ao limiar
+   calibrado dela (cerca de 0,5); a resposta continua a mediana das redes.
+4. Os dois pesos precisam ser positivos, senão as redes decidem sozinhas. Sem
+   `Initialize`, ou com estradas que falham ou que passam de menos, o
+   `conv_stack` é o `conv_hazard`; num limiar OOB diferente de 0,5, ele é o
+   `speed_hazard`.
+
+> **O padrão da imagem:** o `conv_stack` a partir da `v1.2.0`
+> (`SDC_STRATEGY=conv_stack` no `tool/Dockerfile`); o `conv_hazard` na
+> `v1.1.0`, com merge em 20/12 mas sem tag; o `speed_hazard` de 14/12 até a
+> `v1.0.1`.
 
 ### O que os dados nos ensinaram
 
@@ -333,9 +366,11 @@ Antes do Caminho 6 eles acertavam 72,2 % e 74,2 %.
 | 21 | **80 % de decisões certas exige uma ordenação melhor, não um limiar melhor.** Com 35 % de testes com falha, é preciso um AUC de cerca de 0,865. Os melhores modelos do Caminho 4 têm 0,840, e o melhor limiar único possível dá a eles no máximo 78,8 %. O Caminho 8 chega a 0,864–0,865 (fato 23). | Caminhos 4 e 8 |
 | 22 | **A menor margem do carro até a borda da faixa é aprendível** com 18.000 estradas (R² 0,73), e ela ordena as falhas quase tão bem quanto o `speed_hazard` (AUC 0,757). Mas ela soma só +0,002 de AUC a um modelo com boosting, e piora o melhor ensemble. | diagnóstico do Caminho 2 |
 | 23 | **Uma rede que lê a estrada inteira ordena melhor que o boosting com as mesmas entradas.** Nas estradas Frenetic separadas: AUC 0,893 contra 0,862, em todos os grupos; nas nossas: 0,861 contra 0,840. As entradas de curva feitas à mão ainda a ajudam (0,884 sem elas, nas estradas separadas), e as estradas do AmbieGen a ajudam quando ela sabe o gerador (0,897 fora do grupo; 0,864 nas nossas), embora custem um pouco ao boosting (fato 20). | Caminho 8 |
-| 24 | **Com AUC 0,865, o limite passa a ser o limiar.** O melhor limiar único possível dá ao Caminho 8 80,3–80,7 %; as regras, a partir de 693 estradas de treino, dão de 0,4 a 1,6 ponto a menos, e dois pesos de mistura empatados nas estradas Frenetic diferem em 0,9 ponto nas nossas. Um limiar fixo de 0,5 dá só 77,7–78,5 %: as redes aprendem em estradas que falham menos que as nossas (26 % contra 35 %). | Caminho 8 |
+| 24 | **Com AUC 0,865, o limite passa a ser o limiar.** O melhor limiar único possível dá ao Caminho 8 80,3–80,7 %; as regras, a partir de 693 estradas de treino, dão de 0,4 a 1,6 ponto a menos, e dois pesos de mistura empatados nas estradas Frenetic diferem em 0,9 ponto nas nossas. Um limiar fixo de 0,5 dá só 77,7–78,5 %: as redes aprendem em estradas que falham menos que as nossas (26 % contra 35 %). **O fato 27 corrige este:** o melhor limiar nas estradas de teste está fora do alcance de qualquer regra. | Caminho 8 |
 | 25 | **Para uma pontuação como a que os organizadores sugerem, a regra da resposta quase não importa.** A mediana, o ponto mais provável e o ponto de melhor pontuação esperada 1 / (1 + distância) mexem nessa pontuação em menos de 0,01, nas estradas Frenetic separadas e nas nossas, e a distância mediana é de 2 pontos em todas. A mediana também é a melhor resposta para uma distância em metros. | Caminho 8 (`--part answers`) |
 | 26 | **A P(falha) das redes é baixa demais nas nossas estradas:** 0,23 em média, contra 34,5 % de falhas; nas estradas Frenetic ela é honesta (0,261 contra 25,7 %). Por isso o limiar embutido é 0,28, escolhido nas nossas estradas; um escolhido do mesmo jeito nas estradas Frenetic (0,53) acertaria 0,8 ponto a menos sem `Initialize`. | Caminho 8 (`--part export`) |
+| 27 | **O melhor limiar nas estradas de teste está fora de alcance.** Escolhido com as respostas na mão, ele é otimista: em 20 outras campanhas Frenetic, o melhor limiar de cada campanha supera o `calibrated` em 0,79 ponto na média, nas 20; sete outras regras (`tuned`, a taxa de falhas, a inclinação Frenetic, um piso de falhas invisíveis, um prior na calibração Frenetic, suavização, bagging) mudam o resultado de −0,08 a +0,06. Nas nossas estradas, as que ganham (até 79,7 %, contra 79,15 %) se ajustam a uma faixa de 38 estradas com P(falha) de 0,25 a 0,30 que falham menos (34 %) que as vizinhas. | Caminho 9 (`--part rules`) |
+| 28 | **As redes deixam passar o que é novo numa campanha que nunca viram.** Nas nossas estradas, a P(falha) delas é baixa demais em todos os níveis (fato 26), principalmente nas estradas que elas dão como seguras: 446 estradas com P(falha) abaixo de 0,1 falham 10,8 % das vezes, contra 2,9 % nas estradas Frenetic, e nenhum limiar alcança essas 48 falhas. Um `speed_hazard` treinado com os testes da própria campanha vê parte disso: junto com as redes, 1,1 decisão certa a mais a cada 100 testes, em 10 seeds. Em 20 campanhas Frenetic que as redes já conhecem, a mesma combinação não muda nada (−0,07 ponto). | Caminho 9 (`--part stack`, `--part campaigns`) |
 
 Os diagnósticos estão em
 [`experiments/next_steps_probes.py`](../experiments/next_steps_probes.py), com
@@ -355,15 +390,16 @@ os resultados em [experiments/README.md](../experiments/README.md).
 * Ele fica no MongoDB (`make sensodat-up`) e num arquivo de cache local de 4 MB
   usado por todos os comandos de avaliação.
 
-#### Checagens automáticas: 185 testes unitários (`make test`, cerca de 15 s)
+#### Checagens automáticas: 200 testes unitários (`make test`, cerca de 15 s)
 
 | Arquivo | Testes | O que protege |
 |---|---|---|
 | `test_geometry.py` | 8 | a faixa fica à direita; fração e limiar de OOB (estritamente maior que); empates de ponto mais próximo; sinal e valor da curvatura |
 | `test_ground_truth.py` | 10 | as regras do rótulo: carro dentro da faixa passa, ponto de saída conhecido, saídas pela esquerda e pela direita, só o primeiro OOB, o caso do início da estrada, desvio gradual em 0,5 e 0,25, rótulos válidos no SensoDat |
-| `test_server.py` | 44 | o contrato gRPC de cada estratégia: `Name`, `Minimize` sem `Initialize`, streams e estradas vazias, um `fit` que falha (responde `ok=false` e continua servindo), um `predict` que falha (responde `-1`), respostas fora do intervalo corrigidas, mensagens grandes |
-| `test_strategies.py` | 35 | o registro; toda estratégia responde um índice válido, treinada ou não; a lógica de limiar e de mediana do `max_curvature` e do `curve_danger`; o limiar calibrado; o `speed_hazard` é igual ao `curve_danger` sem trajetórias, e aprende com trajetórias completas com um limiar calibrado |
+| `test_server.py` | 49 | o contrato gRPC de cada estratégia: `Name`, `Minimize` sem `Initialize`, streams e estradas vazias, um `fit` que falha (responde `ok=false` e continua servindo), um `predict` que falha (responde `-1`), respostas fora do intervalo corrigidas, mensagens grandes |
+| `test_strategies.py` | 38 | o registro; toda estratégia responde um índice válido, treinada ou não; a lógica de limiar e de mediana do `max_curvature` e do `curve_danger`; o limiar calibrado; o `speed_hazard` é igual ao `curve_danger` sem trajetórias, e aprende com trajetórias completas com um limiar calibrado |
 | `test_conv_hazard.py` | 15 | as redes em numpy são iguais a uma versão ponto a ponto das camadas do PyTorch, GELU incluída; o modelo embutido; os logits do PyTorch numa estrada do SensoDat; respostas válidas em toda estrada; o `Initialize` só calibra o limiar, e mantém o embutido com estradas de menos; noutro limiar OOB, o `conv_hazard` é o `speed_hazard` |
+| `test_conv_stack.py` | 7 | sem `Initialize`, ou com estradas de menos, o `conv_stack` é o `conv_hazard`; a combinação exige dois pesos positivos; o `Initialize` junta as redes a um `speed_hazard` local, e as respostas continuam a mediana das redes; a decisão usa a P(falha) combinada; noutro limiar OOB, o `conv_stack` é o `speed_hazard` |
 | `test_speed_model.py` | 9 | o modelo spline faz curvas onde uma reta não faz; as estatísticas de janela ficam dentro da estrada; as amostras de velocidade param no primeiro OOB; o modelo aprende que o carro desacelera nas curvas, com e sem o perfil físico; um modelo de velocidade guardado prevê exatamente o mesmo |
 | `test_physics_profile.py` | 11 | os mínimos acumulados são iguais a um laço ponto a ponto; uma estrada reta; a frenagem antes de uma curva dentro dos limites; a suavização pende para trás; o ajuste recupera um perfil e nunca piora; Nelder–Mead |
 | `test_road_start.py` | 13 | uma estrada que passa de volta por cima da largada põe o carro fora da faixa, e a resposta é igual ao rótulo oficial; o limiar OOB; quais estradas passam atrás da largada; as estratégias respondem essas estradas sem treino e as deixam fora do `fit`; o `speed_hazard` aprende com o `Initialize` se os carros rolam para trás ali |
@@ -388,8 +424,9 @@ os resultados em [experiments/README.md](../experiments/README.md).
 
 | Item | Por que importa | Esforço |
 |---|---|---|
-| Criar a tag `v1.1.0` depois do merge da `feat/ship-networks` (ela publica a imagem com o `conv_hazard`; o `tool/README.md` já aponta para ela), e a da versão final antes do prazo. A `v1.0.0` e a `v1.0.1` estão públicas no ghcr.io desde 17 dez (passos na seção *Publishing the image* do README) | a submissão aponta para uma imagem pronta | minutos |
-| Rodar o avaliador oficial na imagem `v1.1.0` (`make eval-official`) | a primeira rodada do `conv_hazard` pelo Docker, pelo MongoDB e pelo avaliador de verdade; o CI só roda a imagem offline | uma hora |
+| Criar a tag `v1.2.0` depois do merge da `feat/conv-stack` (ela publica a imagem com o `conv_stack`; o `tool/README.md` já aponta para ela; a `v1.1.0` não precisa de tag), e a da versão final antes do prazo. A `v1.0.0` e a `v1.0.1` estão públicas no ghcr.io desde 17 dez (passos na seção *Publishing the image* do README) | a submissão aponta para uma imagem pronta | minutos |
+| Baixar a imagem `v1.2.0` publicada e rodá-la uma vez offline (`make docker-check-offline IMAGE=ghcr.io/icar0s/curvecut:v1.2.0`) e pelo avaliador oficial (`make eval-official`) | o avaliador oficial rodou em 20/12 em imagens construídas localmente a partir das branches (`conv_hazard` 78,9 %, `conv_stack` 81,1 %); a publicada deve dar o mesmo | uma hora |
+| O pull request no repositório da competição, em `tools/minimizers/` | o jeito preferido de submeter; dá para atualizá-lo até 15/01, e a última versão é a avaliada ([competition-rules.md](competition-rules.md#the-forum-and-other-submissions)) | uma hora |
 | Atualizar a descrição do PR #2 no GitHub | já foi mergeado, mas a descrição ainda diz que a estratégia sempre responde `-1` (cosmético) | minutos |
 
 ---
@@ -401,9 +438,9 @@ cada uma de um jeito:
 
 | Significado | Onde estamos | Limite conhecido |
 |---|---|---|
-| 99 % de decisões certas de passa/falha | 79,1 % (`conv_hazard`; a melhor mistura do Caminho 8, 80,0 %) | **Cerca de 95–98 % no máximo.** Execuções repetidas da mesma estrada concordam no passa/falha em 95,3 % das vezes (fato 19), então a aleatoriedade do próprio simulador custa só alguns pontos. O resto é o modelo: a nossa melhor ordenação tem AUC 0,865 (Caminho 8), o que 80 % de decisões certas exige (fato 21), e o limiar agora custa cerca de um ponto (fato 24). |
-| 99 % das respostas a poucos pontos | 54 % de todos os testes com falha a até ±5 (83 % das falhas que encontramos); distância mediana de 2 nas falhas encontradas | **Possível em princípio a ±2.** O ruído do rótulo (fato 7) é de só 1–3 pontos. O limite é prever o carro, não o rótulo. |
-| 99 % de índice exato | 9 % nos testes com falha | **Impossível.** O rótulo pula 1–3 pontos entre amostras do carro, então mesmo um modelo perfeito acertaria só em cerca de metade das vezes. |
+| 99 % de decisões certas de passa/falha | 80,35 % (`conv_stack`) | **Cerca de 95–98 % no máximo.** Execuções repetidas da mesma estrada concordam no passa/falha em 95,3 % das vezes (fato 19), então a aleatoriedade do próprio simulador custa só alguns pontos. O resto é o modelo: as redes ordenam tão bem quanto 80 % exige (AUC 0,864, fato 21); um modelo da campanha corrige as decisões delas em estradas novas para elas (fato 28), e nenhuma regra de limiar acrescenta mais (fato 27). |
+| 99 % das respostas a poucos pontos | 56 % de todos os testes com falha a até ±5 (82 % das falhas que encontramos); distância mediana de 2 nas falhas encontradas | **Possível em princípio a ±2.** O ruído do rótulo (fato 7) é de só 1–3 pontos. O limite é prever o carro, não o rótulo. |
+| 99 % de índice exato | 11 % nos testes com falha | **Impossível.** O rótulo pula 1–3 pontos entre amostras do carro, então mesmo um modelo perfeito acertaria só em cerca de metade das vezes. |
 
 Então "99 %" é uma direção, não uma meta que alguém consiga atingir. Numa
 competição sem ranking, o objetivo prático é chegar **tão perto quanto os dados
@@ -411,20 +448,21 @@ permitem**, e mais perto que as outras ferramentas.
 
 **Metas realistas para a submissão, para medir o progresso:**
 
-| Métrica (validação cruzada com 5 folds, 5 seeds) | Antes do Caminho 1 (`curve_danger`) | `speed_hazard` (`v1.0.1`) | Melhor variante do Caminho 4 (não entregue) | Agora: `conv_hazard` (`v1.1.0`) | Meta 15 jan |
-|---|---|---|---|---|---|
-| Decisões certas de passa/falha | 70,7 % | 73,4 % | 78,5 % | **79,1 % (atingida)** | 75 % ou mais |
-| AUC de passa/falha | 0,725 | 0,766 | 0,838 | **0,864 (atingida)** | 0,78 ou mais |
-| Falhas encontradas (recall) | 33 % | 45 %, precisão de 67 % | 69 %, precisão de 69 % | **65 %, precisão de 72 % (atingida)** | 45 % ou mais, com a mesma precisão (cerca de 65 %) |
-| Distância mediana, falhas encontradas | 11 pontos | 6,6 pontos | 3,0 pontos | **2 pontos (atingida)** | 7 pontos ou menos |
-| Testes com falha respondidos a até ±10 pontos | 15,5 % | 32,3 % | 59,7 % | **59,5 % (atingida)** | 35 % ou mais |
-| Tempo de inicialização / de resposta | 2,7 s / 0,3 ms | de 6 a 7 s / de 1,3 a 1,8 ms | não medido; respostas cerca de 40 ms mais lentas (árvores em numpy) | cerca de 13 s / cerca de 11 ms | menos de 10 s / cerca de 1 ms |
+| Métrica (validação cruzada com 5 folds, 5 seeds; 10 para o `conv_stack`) | Antes do Caminho 1 (`curve_danger`) | `speed_hazard` (`v1.0.1`) | Melhor variante do Caminho 4 (não entregue) | `conv_hazard` (`v1.1.0`) | Agora: `conv_stack` (`v1.2.0`) | Meta 15 jan |
+|---|---|---|---|---|---|---|
+| Decisões certas de passa/falha | 70,7 % | 73,4 % | 78,5 % | 79,1 % | **80,35 % (atingida)** | 75 % ou mais |
+| AUC de passa/falha | 0,725 | 0,766 | 0,838 | 0,864 | **0,864 (atingida)** | 0,78 ou mais |
+| Falhas encontradas (recall) | 33 % | 45 %, precisão de 67 % | 69 %, precisão de 69 % | 65 %, precisão de 72 % | **68 %, precisão de 73 % (atingida)** | 45 % ou mais, com a mesma precisão (cerca de 65 %) |
+| Distância mediana, falhas encontradas | 11 pontos | 6,6 pontos | 3,0 pontos | 2 pontos | **2 pontos (atingida)** | 7 pontos ou menos |
+| Testes com falha respondidos a até ±10 pontos | 15,5 % | 32,3 % | 59,7 % | 59,5 % | **61,7 % (atingida)** | 35 % ou mais |
+| Tempo de inicialização / de resposta | 2,7 s / 0,3 ms | de 6 a 7 s / de 1,3 a 1,8 ms | não medido; respostas cerca de 40 ms mais lentas (árvores em numpy) | cerca de 13 s / cerca de 11 ms | cerca de 18 s / cerca de 11 ms na imagem | menos de 10 s / cerca de 1 ms |
 
-O `conv_hazard` passa de todas as metas de acerto, em todas as seeds; o custo
-dele é o tempo, acima das duas metas de tempo. A nossa meta ambiciosa de 80 %
-ainda não é alcançada em todas as seeds (79,0–79,6 % por seed): a ordenação
-que ela exige (AUC 0,865, fato 21) foi alcançada, e agora o limite é o limiar
-(fato 24).
+O `conv_stack` passa de todas as metas de acerto, em todas as seeds, e
+alcança a nossa meta ambiciosa de 80 % na média (80,35 %) e em 9 de 10 seeds
+(79,45 % na seed 47); o avaliador oficial dá 81,1 %. O custo dele é o tempo,
+acima das duas metas de tempo. O que falta não é o limiar (fato 27): o
+próximo ponto precisa de uma ordenação melhor, e o AUC das redes não mudou
+desde o Caminho 8.
 
 ---
 
@@ -452,17 +490,17 @@ de 0,25), e 41 % das falhas encontradas ficam a até ±5 pontos.
 Feito em 14/12 (PRs #6 e #5): o `speed_hazard` como padrão da imagem, o
 Caminho 6, o Caminho 7 (não entregue) e o primeiro passo do Caminho 5. Feito
 em 15/12, como experimentos (PR #8): o Caminho 4 e um diagnóstico do
-Caminho 2; em 17/12 (PR #9): o Caminho 8. Feito em 19/12, na branch
-`feat/ship-networks`: o Caminho 8 entregue como `conv_hazard` (detalhes
+Caminho 2; em 17/12 (PR #9): o Caminho 8. Feito em 19/12 (PR #10): o
+Caminho 8 entregue como `conv_hazard`; em 20/12, na branch
+`feat/conv-stack`: o Caminho 9, entregue como `conv_stack` (detalhes
 abaixo). O resto, ordenado pelo ganho esperado em relação ao esforço, com o
 que já medimos:
 
 | # | Passo | Evidência até agora | Ganho esperado | Esforço | Risco |
 |---|---|---|---|---|---|
-| 1 | **Fazer o merge, criar a tag `v1.1.0` e rodar o avaliador oficial na imagem** | o `conv_hazard` dá as respostas do experimento na ferramenta (79,0 % com a seed 42), e 78,9 % no fluxo oficial, no próprio processo; o CI roda a imagem offline | a imagem submetida é a que medimos | uma hora | baixo |
-| 2 | **Rumo aos 80 % garantidos: um limiar mais estável, ou uma ordenação melhor** | as redes têm o AUC que 80 % exige (0,864), mas as regras perdem de 0,4 a 1,6 ponto para o melhor limiar (fato 24); mais 5 redes do mesmo tipo somaram +0,001 de AUC | cerca de meio ponto, se o limiar ficar estável | 1–3 dias por ideia | alto |
-| 3 | **O `conv_hazard` no limiar OOB 0,25** | os organizadores podem usá-lo; lá o `conv_hazard` é o `speed_hazard`, porque as redes aprenderam os rótulos de 0,5 | o ganho do Caminho 8 também em 0,25, se ele se mantiver lá | 1–2 dias: rótulos novos, 5 redes, cerca de 90 minutos de treino | médio |
-| 4 | **Caminho 3: um modelo de "onde" dentro da curva que falha** | com o `conv_hazard`, 83 % das falhas encontradas ficam a até ±5 e 7–8 % a mais de 20 pontos | mais respostas a até ±5 | 2–3 dias | médio |
+| 1 | **Fazer o merge, criar a tag `v1.2.0` e submeter** | o `conv_stack` chega aos 80 % (80,35 % em 10 seeds, 81,1 % no avaliador oficial na imagem construída a partir da branch); o time decidiu em 20/12 fechar o escopo nos 80 % | a imagem submetida é a que medimos; o pull request no repositório da competição | uma hora, depois a submissão | baixo |
+| 2 | **As redes no limiar OOB 0,25** | os organizadores podem usá-lo; lá o `conv_stack` é o `speed_hazard`, porque as redes aprenderam os rótulos de 0,5 | o ganho do Caminho 8 também em 0,25, se ele se mantiver lá | 1–2 dias: rótulos novos, 5 redes, cerca de 90 minutos de treino | médio |
+| 3 | **Caminho 3: um modelo de "onde" dentro da curva que falha** | com o `conv_stack`, cerca de 82 % das falhas encontradas ficam a até ±5 pontos da estrada | mais respostas a até ±5 | 2–3 dias | médio |
 
 O modelo de velocidade com gradient boosting (a reserva do Caminho 7, o passo 2
 de antes) foi descartado: com o modelo de hazard com boosting do Caminho 4 ele
@@ -515,20 +553,39 @@ piorou o AUC (0,822 contra 0,837), e o ganho dele com o modelo logístico
 * **O que ele não é:** uma consulta de estradas. Nenhuma das estradas de treino
   é uma das nossas (fato 18), e o modelo guarda só os pesos das redes.
 
-#### Rumo aos 80 % garantidos: um limiar mais estável, ou uma ordenação melhor (1–3 dias por ideia)
+#### Caminho 9: um modelo da campanha no `Initialize` (feito: entregue como `conv_stack`, 20/12)
 
-* **Por quê:** fato 24. O Caminho 8 tem a ordenação que 80 % exige (AUC
-  0,865), mas o limiar, escolhido em 693 estradas de treino, custa de 0,4 a
-  1,6 ponto, e o melhor limiar possível dá só 80,3–80,7 %.
-* **O que sabemos:** cada entrada do modelo com boosting mexeu o AUC dele em
-  menos de 0,01; uma rede que lê a estrada inteira deu +0,021, as estradas do
-  AmbieGen com uma entrada que diz o gerador mais +0,003, e mais 5 redes do
-  mesmo tipo +0,001.
-* **Ideias, nenhuma medida ainda:** uma regra de limiar com menos números para
-  aprender de 693 estradas (a calibração das redes nas estradas Frenetic,
-  corrigida só pela taxa de falhas das estradas de treino); redes com outras
-  configurações na média (dropout 0,2 ordenou melhor num grupo); um alvo de
-  margem para cada borda da faixa como uma segunda saída da rede.
+* **A pergunta:** o fato 24 dizia que o limiar, escolhido em 693 estradas de
+  treino, custava ao `conv_hazard` de 0,4 a 1,6 ponto contra o melhor limiar
+  nas estradas de teste (80,25 %). Uma regra mais estável os recuperaria?
+* **Resultado 1, o limiar** (tabelas em
+  [experiments/README.md](../experiments/README.md#path-9-toward-a-sure-80--the-threshold-and-a-model-of-the-campaign)):
+  não. Sete regras acertam 78,7–79,7 % nas nossas estradas (`calibrated`:
+  79,15 %), e em 20 outras campanhas Frenetic nenhuma ganha mais de 0,06
+  ponto, enquanto o melhor limiar de cada campanha supera o `calibrated` em
+  0,79 nas 20. Esse melhor limiar é otimismo, não uma perda (fato 27). As
+  regras que ganham nas nossas estradas se ajustam a uma faixa ruidosa. O
+  `calibrated` fica.
+* **Resultado 2, o que as redes deixam passar:** nas nossas estradas elas
+  confiam demais nas seguras (fato 28): 48 das nossas falhas têm P(falha)
+  abaixo de 0,1.
+* **Resultado 3, o `conv_stack`:** o `Initialize` treina um `speed_hazard`
+  com a campanha, e uma regressão logística junta os logits dos dois modelos
+  na decisão: 80,35 % em 10 seeds (79,21 % no `conv_hazard`), 80 % ou mais
+  em 9 de 10, o mesmo AUC (0,864) e a mesma distância mediana (2 pontos), 9
+  falhas a mais encontradas por seed com 1 alarme falso a menos. Uma
+  recalibração das redes, ou o logit delas como mais uma entrada do
+  `speed_hazard`, perdem.
+* **Ressalva:** por seed ele conserta cerca de 27 decisões e estraga 17;
+  sozinho, isso não é conclusivo (um teste dos sinais dá p = 0,17). Em 20
+  campanhas Frenetic que as redes já conhecem, ele não muda nada na média
+  (−0,07 ponto, de −1,04 a +1,47): espere o ganho em campanhas novas para as
+  redes, como a nossa, e nenhum nas outras.
+* **Entregue** em 20/12 como `conv_stack`, o padrão da imagem a partir da
+  `v1.2.0`. O avaliador oficial na imagem: 81,1 % de decisões certas, 206
+  falhas encontradas, distância mediana de 2 pontos (imagem do
+  `conv_hazard`: 78,9 %, 195); `Initialize` de 18 s em vez de 13 s; cerca de
+  11 ms por resposta nos dois.
 
 #### Caminho 5: o resto (meio dia)
 
@@ -539,8 +596,8 @@ piorou o AUC (0,822 contra 0,837), e o ganho dele com o modelo logístico
 * **Limiar 0,25:** os organizadores podem usá-lo. A nova regra do limiar foi
   checada lá (+0,32 ponto); o Caminho 6 também (as decisões certas não mudam,
   2,1 pontos a mais de testes com falha a até ±10). As redes do `conv_hazard`
-  aprenderam os rótulos de 0,5: em 0,25 a ferramenta é o `speed_hazard`, até
-  que redes aprendam os rótulos de 0,25 (passo 3).
+  e do `conv_stack` aprenderam os rótulos de 0,5: em 0,25 a ferramenta é o
+  `speed_hazard`, até que redes aprendam os rótulos de 0,25 (passo 2).
 * **Sem `Initialize`:** manter os pesos embutidos atualizados, e gerá-los de
   novo com `uv run python -m sdc_minimizer.strategies.curve_danger` depois de
   cada mudança no modelo (feito para o Caminho 6; o Caminho 5 não mudou o
@@ -548,7 +605,8 @@ piorou o AUC (0,822 contra 0,837), e o ganho dele com o modelo logístico
   sem `Initialize`, ele responde com o modelo embutido do `curve_danger` e o
   limiar ajustado dele (0,537). A checagem da largada não precisa de
   `Initialize`; a entrada R precisa. O `conv_hazard` vem embutido: redes,
-  modelo de velocidade e limiar (0,279).
+  modelo de velocidade e limiar (0,279); sem `Initialize`, o `conv_stack` é
+  o `conv_hazard`.
 
 #### Caminho 3: um modelo dedicado de "onde" dentro da curva que falha (2–3 dias)
 
@@ -556,10 +614,11 @@ piorou o AUC (0,822 contra 0,837), e o ganho dele com o modelo logístico
   treinado só com curvas que falharam. Entradas: entrada da curva, ápice, fim do
   arco, raio, velocidade de entrada prevista. O alvo é a distância entre a
   saída e o ápice. Responder a mediana dessa distribuição.
-* **Por quê:** a distância mediana já chegou na meta, mas só 41 % das falhas que
-  encontramos são respondidas a até ±5 pontos. 15 % ficam a mais de 20 pontos,
-  quase sempre na curva errada. Se uma tolerância de poucos pontos fosse
-  anunciada, isso passaria a importar.
+* **Por quê:** a distância mediana já chegou na meta, mas com o
+  `speed_hazard` só 41 % das falhas que encontrávamos eram respondidas a até
+  ±5 pontos (`conv_stack`: 82 %), e 15 % ficavam a mais de 20 pontos, quase
+  sempre na curva errada. Se uma tolerância de poucos pontos fosse anunciada,
+  isso passaria a importar.
 * **Medir:** a até ±5 e ±10 nas falhas encontradas, e a distância mediana.
 
 #### Caminho 8: um modelo de hazard convolucional (feito: entregue como `conv_hazard`)
@@ -581,7 +640,7 @@ piorou o AUC (0,822 contra 0,837), e o ganho dele com o modelo logístico
 * **O que mais aprendemos:** as entradas de curva feitas à mão ainda ajudam a
   rede; as estradas do AmbieGen a ajudam quando ela sabe o gerador; uma
   passada da rede em numpy dá os logits do PyTorch com diferença de até 6e-6;
-  o limite agora é o limiar (fato 24).
+  o limiar parecia ser o limite (fato 24), até o Caminho 9 (fato 27).
 * **Ressalva:** dois pesos de mistura empatados nas estradas Frenetic diferem
   em 0,9 ponto nas nossas, então espere cerca de 79–80 % em estradas novas
   desse tipo.
@@ -747,6 +806,10 @@ Tudo isto passou por validação cruzada no SensoDat:
 | Caminho 8: na média com o ensemble do Caminho 4, no peso que as estradas Frenetic escolhem (0,9) | Nenhum ganho nas nossas estradas: 79,12 % contra 79,15 % das redes sozinhas (0,8 dá 80,02 %, mas só as nossas estradas o escolhem). Entregue sozinha. |
 | Caminho 8: o ponto mais provável, ou o ponto de melhor pontuação esperada 1 / (1 + distância / c), em vez da mediana | Nenhum ganho: as pontuações mudam menos de 0,01 (fato 25). |
 | Caminho 8 na imagem: a GELU pela aproximação com tanh, ou por uma tabela de consulta | A forma com tanh é mais rápida, mas mexe nos logits em 2,4e-3; a tabela não é mais rápida. A imagem fica com a GELU exata. |
+| Caminho 9: sete regras de limiar em vez do `calibrated` (`tuned`, a taxa de falhas, a inclinação Frenetic, um piso de falhas invisíveis, um prior na calibração Frenetic, suavização, bagging) | Nenhum ganho onde conta: +0,06 ponto no máximo em 20 campanhas Frenetic. Nas nossas estradas, algumas chegam a 79,7 %, ajustando-se a uma faixa ruidosa (fato 27). |
+| Caminho 9: uma recalibração do hazard das redes em cada ponto, `sigmoid(a + b logit)`, nas estradas de treino | **Pior:** 78,86 % contra 79,21 % (10 seeds). |
+| Caminho 9: o logit das redes como mais uma entrada do `speed_hazard` | **Pior:** 78,64 %; muda cerca de 73 decisões por seed, mais delas para pior. |
+| Caminho 9: a combinação do `conv_stack` treinada na P(falha) do `speed_hazard` fora da amostra (5 folds internos) | **Pior** que dentro da amostra: 79,91 % e 79,79 % nas seeds 42 e 43, contra 80,25 % e 80,02 %, com 5 vezes mais treinos. |
 
 **Lição:** a estrutura de hazard por ponto do `curve_danger` é a espinha dorsal
 certa. Entradas por ponto melhores valeram a pena quando vieram do que o carro
@@ -758,18 +821,20 @@ não de entradas novas; e com 18.000 estradas até os extremos do desvio são
 aprendíveis, mas o modelo de hazard com boosting já sabe o que eles dizem.
 O Caminho 8 acrescenta: um modelo que lê a estrada inteira ordena melhor que
 mais entradas para um modelo ponto a ponto, e quando a ordenação chega lá, o
-limite passa a ser o limiar.
+limiar parece ser o limite. O Caminho 9 acrescenta: não é (fato 27); o que um
+modelo treinado em outro lugar deixa passar numa campanha nova, um modelo
+pequeno dessa campanha pode corrigir (fato 28).
 
 ### Plano sugerido até 15 de janeiro de 2027
 
 | Semana | Foco |
 |---|---|
 | 13 dez | **Feito:** a base (PRs #1–#3); Caminho 1, entregue como `speed_hazard` (PR #4). Diagnósticos para os próximos passos. |
-| 14–20 dez | **Feito:** `speed_hazard` como padrão da imagem; Caminho 6 (largada); Caminho 7 (perfil físico de velocidade, não entregue); primeiro passo do Caminho 5, o limiar (PRs #6 e #5); o Caminho 4 e o diagnóstico do Caminho 2 (experimentos, PR #8); o nome, CurveCut, a imagem no ghcr.io (`v1.0.1`), a licença (GPL-3.0-or-later) e os autores no README (17 dez); o Caminho 8 (experimentos, PR #9, 17 dez); o que os organizadores disseram no fórum, e o `conv_hazard`, o Caminho 8 entregue como padrão da imagem (branch `feat/ship-networks`, 19 dez). **Próximo:** o merge, a tag `v1.1.0`, a rodada oficial. |
-| 21–27 dez | A rodada oficial da `v1.1.0`. Uma ideia rumo aos 80 % garantidos (um limiar mais estável). O `conv_hazard` no limiar OOB 0,25 (redes treinadas com esses rótulos). |
-| 28 dez – 3 jan | Mais passos rumo aos 80 % garantidos, se a primeira ideia ajudar; senão, o Caminho 3. |
-| 4–10 jan | Caminho 3 se der tempo. Congelamento das features, gerar de novo os pesos embutidos, validação cruzada final e rodada oficial. |
-| 11–15 jan | Submissão: criar a tag da versão final (a tag publica a imagem), checagem offline, pull request no repositório da competição. |
+| 14–20 dez | **Feito:** `speed_hazard` como padrão da imagem; Caminho 6 (largada); Caminho 7 (perfil físico de velocidade, não entregue); primeiro passo do Caminho 5, o limiar (PRs #6 e #5); o Caminho 4 e o diagnóstico do Caminho 2 (experimentos, PR #8); o nome, CurveCut, a imagem no ghcr.io (`v1.0.1`), a licença (GPL-3.0-or-later) e os autores no README (17 dez); o Caminho 8 (experimentos, PR #9, 17 dez); o que os organizadores disseram no fórum; o `conv_hazard`, o Caminho 8 entregue como padrão da imagem (PR #10, 19 dez); o Caminho 9 e o `conv_stack`, padrão da imagem a partir da `v1.2.0` (branch `feat/conv-stack`, 20 dez), que chega aos 80 %; o avaliador oficial nas duas imagens (20 dez). **Próximo:** o merge, a tag `v1.2.0`. |
+| 21–27 dez | **A submissão** (o time fecha o escopo nos 80 %, 20 dez): a tag `v1.2.0`, checar a imagem publicada offline e com o avaliador oficial, o pull request no repositório da competição (`tools/minimizers/`). Depois, o primeiro rascunho do artigo da ferramenta. Se der tempo: as redes no limiar OOB 0,25. |
+| 28 dez – 3 jan | O artigo da ferramenta (prazo 20 fev). Só se o escopo for reaberto: as redes em 0,25, depois o Caminho 3. |
+| 4–10 jan | O artigo da ferramenta. Uma última rodada oficial na imagem publicada. |
+| 11–15 jan | Se algo mudou: uma tag nova e o pull request atualizado (a última versão antes do prazo é a avaliada). |
 
 Depois da submissão, os mesmos números e lições alimentam o artigo da
 ferramenta (20 fev).
@@ -780,9 +845,9 @@ ferramenta (20 fev).
 
 ```bash
 make sensodat-up                                  # uma vez: dados no MongoDB + cache local
-make eval-local STRATEGY=conv_hazard              # validação cruzada com 5 folds; também never_fails, random_point, max_curvature, curve_danger, speed_hazard
+make eval-local STRATEGY=conv_stack               # validação cruzada com 5 folds; também never_fails, random_point, max_curvature, curve_danger, speed_hazard, conv_hazard
 make eval-local STRATEGY=speed_hazard ARGS="--oob-threshold 0.25"
-make docker-build && make docker-run              # a estratégia padrão da imagem é o conv_hazard
+make docker-build && make docker-run              # a estratégia padrão da imagem é o conv_stack
 make eval-official                                # segundo terminal: o avaliador oficial
 make verify-ground-truth                          # nossos rótulos contra os do avaliador
 make test && make lint
@@ -794,10 +859,11 @@ uv run python experiments/path4_more_data.py --part fetch        # Caminho 4: um
 uv run --with scikit-learn python experiments/path4_more_data.py --part boost   # os modelos com boosting do Caminho 4, cerca de 10 minutos
 uv run --with scikit-learn python experiments/path2_margins.py   # o diagnóstico do Caminho 2, cerca de 20 minutos
 uv run --with scikit-learn python experiments/path8_sequence_model.py --part inputs   # Caminho 8; depois --part train (--with torch), blend, evaluate, answers, export
+uv run python experiments/path9_campaign_stack.py --part rules   # Caminho 9, 2 minutos; depois --part stack, campaigns
 uv run python experiments/next_steps_probes.py --part records    # depois --part mistakes, road-start, learning-curve, ...
 ```
 
-Os Caminhos 1, 2 (diagnóstico), 4, 5, 6, 7 e 8 e os diagnósticos dos próximos
+Os Caminhos 1, 2 (diagnóstico), 4, 5, 6, 7, 8 e 9 e os diagnósticos dos próximos
 passos estão em `experiments/`, com todos os comandos e tabelas em
 [experiments/README.md](../experiments/README.md).
 Os diagnósticos mais antigos por trás dos fatos 2–7 e das primeiras linhas de
