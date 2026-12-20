@@ -50,6 +50,7 @@ def test_registry_keys_match_class_names_and_have_descriptions():
         "curve_danger",
         "speed_hazard",
         "conv_hazard",
+        "conv_stack",
     }
     for name, cls in STRATEGIES.items():
         assert cls.name == name
