@@ -8,6 +8,7 @@ dizem a mesma coisa; atualize as duas juntas.*
 no repositório da competição, com a imagem `v1.2.0`. O padrão dela é o
 `conv_stack`, o modelo da campanha do Caminho 9 (PR #11), e a imagem
 publicada dá no avaliador oficial os mesmos 81,1 % da construída localmente.
+O primeiro rascunho do artigo da ferramenta está em `docs/paper/`.
 O `conv_hazard`, as redes do Caminho 8, está no `main` desde o PR #10
 (20/12); o nome da ferramenta, CurveCut, a imagem dela no ghcr.io, a
 licença, GPL-3.0, e os autores desde 17/12. Salvo indicação, os números são do
@@ -66,7 +67,8 @@ possível.
   máximo 0,06. O ponto veio de um modelo da campanha (`conv_stack`).
 * **Melhores próximos passos, em ordem** (detalhes na
   [seção 4](#4-próximos-passos)):
-  1. o primeiro rascunho do artigo da ferramenta (prazo 20/02). O escopo
+  1. o artigo da ferramenta (prazo 20/02): o primeiro rascunho está em
+     [`docs/paper/`](paper/README.md) desde 20/12. O escopo
      continua fechado nos 80 %; uma versão nova só vai para o pull request
      #69 se for melhor;
   2. as redes no limiar OOB 0,25 (hoje quem responde lá é o `speed_hazard`);
@@ -850,7 +852,7 @@ pequeno dessa campanha pode corrigir (fato 28).
 |---|---|
 | 13 dez | **Feito:** a base (PRs #1–#3); Caminho 1, entregue como `speed_hazard` (PR #4). Diagnósticos para os próximos passos. |
 | 14–20 dez | **Feito:** `speed_hazard` como padrão da imagem; Caminho 6 (largada); Caminho 7 (perfil físico de velocidade, não entregue); primeiro passo do Caminho 5, o limiar (PRs #6 e #5); o Caminho 4 e o diagnóstico do Caminho 2 (experimentos, PR #8); o nome, CurveCut, a imagem no ghcr.io (`v1.0.1`), a licença (GPL-3.0-or-later) e os autores no README (17 dez); o Caminho 8 (experimentos, PR #9, 17 dez); o que os organizadores disseram no fórum; o `conv_hazard`, o Caminho 8 entregue como padrão da imagem (PR #10, 19 dez); o Caminho 9 e o `conv_stack`, padrão da imagem a partir da `v1.2.0` (PR #11, 20 dez), que chega aos 80 %; o avaliador oficial nas duas imagens (20 dez); a tag `v1.2.0`, a imagem publicada checada offline e com o avaliador oficial, e a submissão, o pull request #69 no repositório da competição (20 dez). **Próximo:** o artigo da ferramenta. |
-| 21–27 dez | O primeiro rascunho do artigo da ferramenta (a submissão foi feita em 20 dez, e o escopo continua fechado nos 80 %). Se der tempo: as redes no limiar OOB 0,25. |
+| 21–27 dez | O primeiro rascunho do artigo da ferramenta, começado em 20 dez em `docs/paper/` (cerca de 2,5 páginas; os artigos dos participantes de 2025 e 2026 têm 2) (a submissão foi feita em 20 dez, e o escopo continua fechado nos 80 %). Se der tempo: as redes no limiar OOB 0,25. |
 | 28 dez – 3 jan | O artigo da ferramenta (prazo 20 fev). Só se o escopo for reaberto: as redes em 0,25, depois o Caminho 3. |
 | 4–10 jan | O artigo da ferramenta. Uma última rodada oficial na imagem publicada. |
 | 11–15 jan | Se algo mudou: uma tag nova e o pull request #69 atualizado (a última versão antes do prazo é a avaliada). |

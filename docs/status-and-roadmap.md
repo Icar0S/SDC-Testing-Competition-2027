@@ -8,7 +8,7 @@ versions say the same thing; update them together.*
 to the competition repository, with the image `v1.2.0`. Its default is
 `conv_stack`, Path 9's model of the campaign (PR #11), and the published
 image gives the same 81.1 % in the official evaluator as the one built
-locally. `conv_hazard`, Path 8's networks, is on `main` since PR #10 (20 Dec);
+locally. The tool paper's first draft is in `docs/paper/`. `conv_hazard`, Path 8's networks, is on `main` since PR #10 (20 Dec);
 the tool's name, CurveCut, its image on ghcr.io, its licence, GPL-3.0, and
 its authors since 17 Dec.
 Unless stated otherwise, numbers are on SensoDat `campaign_11_frenetic` with
@@ -62,7 +62,8 @@ which next steps can bring us closest to the best possible tool.
   one by 0.79 points, in all 20, and seven other threshold rules gain at most
   0.06. The point came from a model of the campaign instead (`conv_stack`).
 * **Best next steps, in order** (details in [section 4](#4-next-steps)):
-  1. the tool paper's first draft (due 20 Feb). The scope stays closed at
+  1. the tool paper (due 20 Feb): its first draft is in
+     [`docs/paper/`](paper/README.md) since 20 Dec. The scope stays closed at
      80 %; a new version goes to pull request #69 only if it is better;
   2. the networks at OOB threshold 0.25 (now `speed_hazard` answers there);
   3. Path 3, a "where" model inside the failing curve.
@@ -815,7 +816,7 @@ misses on a new campaign, a small model of that campaign can correct (fact
 |---|---|
 | 13 Dec | **Done:** the base (PRs #1–#3); Path 1, shipped as `speed_hazard` (PR #4). Probes for the next steps. |
 | 14–20 Dec | **Done:** `speed_hazard` as the image default; Path 6 (road start); Path 7 (physics speed profile, not shipped); Path 5's first step, the threshold (PRs #6 and #5); Path 4 and the probe of Path 2 (experiments, PR #8); the name, CurveCut, the image on ghcr.io (`v1.0.1`), the licence (GPL-3.0-or-later) and the authors in the README (17 Dec); Path 8 (experiments, PR #9, 17 Dec); what the organizers said in the forum; `conv_hazard`, Path 8 shipped as the image default (PR #10, 19 Dec); Path 9 and `conv_stack`, the image default from `v1.2.0` (PR #11, 20 Dec), which reaches 80 %; the official evaluator on both images (20 Dec); `v1.2.0` tagged, its published image checked offline and with the official evaluator, and the submission, pull request #69 to the competition repository (20 Dec). **Next:** the tool paper. |
-| 21–27 Dec | The tool paper's first draft (the submission was done on 20 Dec, and the scope stays closed at 80 %). If time allows: the networks at OOB threshold 0.25. |
+| 21–27 Dec | The tool paper's first draft, started on 20 Dec in `docs/paper/` (about 2.5 pages; the participants' papers of 2025 and 2026 have 2) (the submission was done on 20 Dec, and the scope stays closed at 80 %). If time allows: the networks at OOB threshold 0.25. |
 | 28 Dec – 3 Jan | The tool paper (due 20 Feb). Only if the scope is reopened: the networks at 0.25, then Path 3. |
 | 4–10 Jan | The tool paper. A last official run on the published image. |
 | 11–15 Jan | If anything changed: a new tag and pull request #69 updated (the last version before the deadline is the one evaluated). |

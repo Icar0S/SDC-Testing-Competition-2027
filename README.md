@@ -279,7 +279,7 @@ Nine lessons for the next strategy:
 | `experiments/` | Repeatable experiments behind the roadmap's decisions, with their results (not shipped) |
 | `scripts/` | SensoDat setup, official evaluator, offline check, proto sync, plotting |
 | `tests/` | Unit and integration tests (`make test`) |
-| `docs/` | [Status and roadmap](docs/status-and-roadmap.md) ([em português](docs/status-and-roadmap.pt-BR.md)), [methodology figure](docs/methodology-figure.png) (sources in `.excalidraw`, English and Portuguese), [architecture](docs/architecture.md), [competition rules](docs/competition-rules.md), [adding a strategy](docs/adding-a-strategy.md) |
+| `docs/` | [Status and roadmap](docs/status-and-roadmap.md) ([em português](docs/status-and-roadmap.pt-BR.md)), [methodology figure](docs/methodology-figure.png) (sources in `.excalidraw`, English and Portuguese), [architecture](docs/architecture.md), [competition rules](docs/competition-rules.md), [adding a strategy](docs/adding-a-strategy.md), [the tool paper](docs/paper/README.md) (LaTeX, IEEEtran; `make paper`) |
 | `.github/workflows/ci.yml` | CI: lint, tests, stub and lock freshness, Docker image offline check |
 | `.github/workflows/publish-image.yml` | Publishes the image to ghcr.io when a version tag is pushed ([Publishing the image](#publishing-the-image)) |
 
