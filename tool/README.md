@@ -76,7 +76,8 @@ All settings have defaults; override them with `docker run -e NAME=value`.
   trained once, before the submission, on 30,628 roads of 34 SensoDat
   collections other than `campaign_11_frenetic` (Frenetic, FreneticV and
   AmbieGen roads, all run with risk factor 1.5 and 120 km/h), and never on
-  `campaign_11_frenetic`. The training code is in the parent repository
+  `campaign_11_frenetic`. The training code is in the development repository,
+  [Icar0S/SDC-Testing-Competition-2027](https://github.com/Icar0S/SDC-Testing-Competition-2027)
   (`experiments/path8_sequence_model.py`).
 * **`Initialize` corrects the pass/fail decision for the campaign.** The
   networks never saw the tests `Initialize` streams. From those tests the tool
@@ -111,8 +112,10 @@ user and uses no GPU and no machine-learning framework: numpy only.
 
 Source code layout: `src/sdc_minimizer/`, the Python package, which keeps its
 working name (`server.py` is the gRPC entry point, `strategies/` holds the
-algorithms). Development happens in the parent
-repository, which also contains the evaluation harness and documentation.
+algorithms). Development happens in
+[Icar0S/SDC-Testing-Competition-2027](https://github.com/Icar0S/SDC-Testing-Competition-2027),
+which also contains the evaluation harness, the experiments and the
+documentation.
 
 License: GPL-3.0-or-later, see [LICENSE.md](LICENSE.md); the image carries a
 copy in `/app/LICENSE.md`. It is the license of the competition repository,
