@@ -10,6 +10,8 @@ and the evaluator in
 [`tools/minimizers/tool_evaluator/main.py`](https://github.com/christianbirchler-org/sdc-testing-competition/blob/main/tools/minimizers/tool_evaluator/main.py).
 The organizers have said the evaluator may be refactored, so re-check these
 facts before relying on them (see [Keeping up with upstream](#keeping-up-with-upstream)).
+What the organizers said in the repository's forum, and the other submissions,
+were read on **2026-12-19** (see [The forum and other submissions](#the-forum-and-other-submissions)).
 
 ## Dates (ICST 2027, San Sebastián, Spain)
 
@@ -88,9 +90,11 @@ minimization**, and **accuracy** of the predicted location. **No formula and no
 tolerance have been published.** The evaluator prints observed and estimated
 indices but does not aggregate them or measure time.
 
-**Our reading (team decision):** the upstream repository and `2027.md` are our
-only source, and we do not ask the organizers. Without a stated tolerance, the
-closer the answer to the true point, the better. So
+**Our reading (team decision):** the upstream repository, `2027.md` and the
+organizers' answers in its forum are our only sources, and we do not ask the
+organizers. Without a stated tolerance, the closer the answer to the true point,
+the better. The organizers' forum answer of 30 Nov 2026 says the same, and is
+not a formula yet (see [below](#the-forum-and-other-submissions)). So
 [`evaluation/metrics.py`](../evaluation/metrics.py) puts two numbers first:
 right pass/fail decisions (`-1` vs. a road point), then the distance to the true
 point on correctly predicted failures. Exact match stays in the report as the
@@ -163,6 +167,58 @@ from what one might assume. Re-check them when upstream changes.
 | Tightest turn per road                 | radius between about 12 and 25 m      |
 
 Run `uv run python -m evaluation.dataset info` to print these from your copy.
+
+## The forum and other submissions
+
+Read on 2026-12-19 in the repository's
+[discussions](https://github.com/christianbirchler-org/sdc-testing-competition/discussions)
+and pull requests. These are answers and examples, **not rules**: the rules are
+`2027.md`, and the organizers will announce the scoring later.
+
+**[Discussion #67](https://github.com/christianbirchler-org/sdc-testing-competition/discussions/67)**,
+"Questions about 2027 rules", answered by the organizer Christian Birchler on
+30 Nov 2026:
+
+* A team of one person may take part.
+* AI assistants may be used, under the same guidelines as ICST 2027's research
+  track (they cover how to disclose their use in the paper).
+* The PR and the image can be updated any number of times; the most recent
+  version after the deadline (15 Jan 2027 AoE) is the one evaluated.
+* The tool goes in `tools/minimizers/`; a PR in another directory is not
+  rejected for that.
+* Anyone can submit a tool by PR, but to be part of the competition and of its
+  report, a paper must be submitted and presented at the conference.
+* **Scoring:** the organizers "will come up with a clear scoring mechanism".
+  The closer to the true point, the better: "something like" `1/|i_oob - î|`,
+  where `î` is the tool's index, or perhaps a distance in metres. They do not
+  disclose the metric yet, "to avoid potential bias in the results". How a
+  `-1` is scored is not said.
+* A follow-up of 13 Dec 2026 asks whether a missed failure (`-1` on a failing
+  test) and a false alarm are penalized, and equally. **It had no answer on
+  19 Dec.** So we keep two headline numbers, right pass/fail decisions and
+  the distance on found failures (see [Ranking](#ranking)).
+
+**What this changes for us.** Under a score like `1 / (1 + |error|)`, the
+answer that maximizes the expected score is not always the median we answer.
+We measured it: on the networks of `conv_hazard`, the median scores as well as
+the best alternative, on the other collections' roads and on ours
+(`experiments/README.md`, Path 8, "Which road point to answer"). So the answer
+rule stays.
+
+**Other 2027 submissions.** One was open on 19 Dec:
+[PR #68](https://github.com/christianbirchler-org/sdc-testing-competition/pull/68),
+IM4SDC, opened on 6 Dec 2026. It ships a pre-trained network as an ONNX file
+(convolutions, attention and a recurrent layer), trained on 25,782 SensoDat
+roads of the AmbieGen, Frenetic and FreneticV generators, and calibrates its
+alarm threshold in `Initialize`. The organizer thanked the authors in the PR
+and said they would reach out there if they met issues. Nobody objected to a
+model trained on other SensoDat roads. Neither `2027.md` nor the forum forbids
+or allows it, so this is an example, not a rule. **Team decision (19 Dec):**
+ship `conv_hazard`, a model pre-trained on other SensoDat collections, and say
+in its README and in the paper which collections it learned from.
+
+The forum's other discussions are about the 2024 to 2026 editions (test
+selection and prioritization), with no shared tools or data for 2027.
 
 ## Keeping up with upstream
 

@@ -38,6 +38,13 @@ Parts:
   them: the same logits as torch, and the time for one road.
 * ``--part evaluate``: the 5 seeds x 5 folds of Path 4 on our roads, with the
   three threshold rules: ``mixed``, the networks, and their averages.
+* ``--part answers``: which road point to answer, under scores like
+  ``1 / (1 + |error|)``: the median, the likeliest point, or the point with the
+  best expected score; chosen on the Frenetic roads, checked on ours.
+* ``--part export``: the image's model file (``conv_hazard`` in the tool): the
+  networks of one run, the speed model their inputs came from, and the built-in
+  threshold; then the tool reads it back and must give the run's inputs,
+  logits and threshold on our roads.
 
 Run from the repository root (needs the cache of Path 4's ``--part fetch``):
 
@@ -49,6 +56,8 @@ Run from the repository root (needs the cache of Path 4's ``--part fetch``):
     uv run python experiments/path8_sequence_model.py --part blend
     uv run python experiments/path8_sequence_model.py --part numpy-check
     uv run python experiments/path8_sequence_model.py --part evaluate --tags ",+g1"
+    uv run python experiments/path8_sequence_model.py --part answers --tag ambiegen
+    uv run python experiments/path8_sequence_model.py --part export --tag ambiegen
 """
 
 from __future__ import annotations
@@ -87,8 +96,10 @@ from sdc_minimizer.geometry import NO_OOB
 from sdc_minimizer.strategies.curve_danger import (
     CURVATURE_WINDOW,
     _sigmoid,
+    calibrated_threshold,
     find_curves,
     first_oob_distribution,
+    median_index,
 )
 from sdc_minimizer.strategies.speed_hazard import SpeedHazard
 
@@ -114,6 +125,10 @@ NET_SETTINGS: dict[str, Any] = {
 }
 #: The boosted models of ``--part boost-folds``: Path 4's best single model.
 FOLD_BOOST = "max_leaf_nodes=63,min_samples_leaf=100"
+#: The image's model file (``--part export``), read by the tool's ``conv_hazard``.
+SHIPPED = Path(__file__).resolve().parents[1] / "tool/src/sdc_minimizer/models/conv_hazard.npz"
+#: ``--part answers``: answer rules; ``best@c`` maximizes the expected ``1 / (1 + |error| / c)``.
+ANSWER_RULES = ("median", "likeliest", "best@1", "best@2", "best@5")
 
 
 # --- inputs ---------------------------------------------------------------------------
@@ -199,10 +214,12 @@ def part_inputs(seed: int) -> None:
     )
 
 
-def load_inputs() -> dict[str, Any]:
+def load_inputs(*names: str) -> dict[str, Any]:
+    """The arrays of ``--part inputs``: all of them, or only ``names`` (less memory)."""
     if not INPUTS.exists():
         raise click.ClickException(f"{INPUTS} is missing: run --part inputs first")
-    return dict(np.load(INPUTS))
+    with np.load(INPUTS) as saved:
+        return {name: saved[name] for name in (names or saved.files)}
 
 
 def part_inputs_ambiegen() -> None:
@@ -776,6 +793,152 @@ def part_evaluate(seeds: Sequence[int], tags: Sequence[str], blends: Sequence[fl
         print(f"   {name:24s} right decisions per seed: {min(right):.2%} to {max(right):.2%}")
 
 
+# --- which road point to answer -----------------------------------------------------
+
+
+def answer_of(p_first: NDArray[np.float64], rule: str) -> int:
+    """The road point ``rule`` answers, given P(first OOB at i) (see ANSWER_RULES)."""
+    if rule == "median":
+        return median_index(p_first)
+    if rule == "likeliest":
+        return int(np.argmax(p_first))
+    scale = float(rule.removeprefix("best@"))
+    i = np.arange(len(p_first))
+    gain = 1.0 / (1.0 + np.abs(i[:, None] - i[None, :]) / scale)
+    return int(np.argmax(gain @ p_first))
+
+
+def localization(answers: NDArray[np.int64], truth: NDArray[np.int64]) -> dict[str, float]:
+    """How close the answers are to the true points of failing roads."""
+    error = np.abs(answers - truth)
+    return {
+        "exact": float(np.mean(error == 0)),
+        "within 1": float(np.mean(error <= 1)),
+        "within 3": float(np.mean(error <= 3)),
+        "median": float(np.median(error)),
+        **{f"1/(1+e/{c})": float(np.mean(1.0 / (1.0 + error / c))) for c in (1, 2, 5)},
+    }
+
+
+def print_table(title: str, rows: dict[str, dict[str, float]]) -> None:
+    print(title)
+    columns = list(next(iter(rows.values())))
+    print("   " + " " * 10 + "".join(f"{c:>11s}" for c in columns))
+    for name, row in rows.items():
+        print(f"   {name:10s}" + "".join(f"{row[c]:11.4f}" for c in columns))
+
+
+def part_answers(tag: str, seeds: Sequence[int]) -> None:
+    """Answer rules on the Frenetic roads out of group, then on ours (only failures found)."""
+    data = load_inputs("length", "label", "observed", "own_length", "is_ruled", "ruled")
+    stem = f"path8_net_{tag}" if tag else "path8_net"
+    run = np.load(RESULTS / f"{stem}.npz")
+    length, label, oof = data["length"], data["label"], run["oof"]
+    failing = np.flatnonzero(label != NO_OOB)
+    theirs = [first_oob_distribution(_sigmoid(oof[i, : length[i]]))[0] for i in failing]
+    print_table(
+        f"The {len(failing)} failing Frenetic roads, each scored by the network that did not "
+        "learn from it:",
+        {
+            rule: localization(np.array([answer_of(p, rule) for p in theirs]), label[failing])
+            for rule in ANSWER_RULES
+        },
+    )
+    observed, own_length = data["observed"], data["own_length"]
+    ruled = [
+        None if not r else int(a) for r, a in zip(data["is_ruled"], data["ruled"], strict=True)
+    ]
+    distributions = distributions_of(run["own"].mean(axis=0), own_length)
+    rows = {}
+    for rule in ANSWER_RULES:
+        found = {}
+        results = evaluate(rule, distributions, ruled, observed, "calibrated", seeds, found)
+        scores = []
+        for seed in seeds:
+            answers = found[f"{rule}/{seed}/answers"].copy()
+            flagged = (answers != NO_OOB) & ~data["is_ruled"]
+            chosen = np.flatnonzero(flagged)
+            answers[chosen] = [answer_of(distributions[i][0], rule) for i in chosen]
+            hit = (answers != NO_OOB) & (observed != NO_OOB)
+            scores.append(localization(answers[hit], observed[hit]))
+        rows[rule] = {
+            "right": float(np.mean([r["right"] for r in results])),
+            **{k: float(np.mean([s[k] for s in scores])) for k in scores[0]},
+        }
+    print_table(
+        f"Our {len(observed)} roads, {len(seeds)} seeds x 5 folds, calibrated threshold; "
+        "the failures found:",
+        rows,
+    )
+
+
+# --- the image's model file -----------------------------------------------------------
+
+
+def part_export(tag: str) -> None:
+    """Write the image's model file; then the tool must read back the run's model."""
+    from sdc_minimizer.strategies import conv_hazard
+
+    stem = f"path8_net_{tag}" if tag else "path8_net"
+    run = dict(np.load(RESULTS / f"{stem}.npz"))
+    with (RESULTS / f"{stem}.json").open(encoding="utf-8") as handle:
+        settings = json.load(handle)["settings"]
+    nets = len(run["folds"])
+    if list(run["folds"]) != list(range(nets)) or not bool(run["ambiegen"]):
+        raise click.ClickException("export expects a full run of --part train --ambiegen")
+    if settings["inputs"] != "all":
+        raise click.ClickException("export expects networks that read all inputs")
+    oob_threshold = 0.5
+    data = Data.load(EXTRA, oob_threshold)
+    # The speed model of --part inputs: the inputs the networks learned from.
+    speed = fold_speed_model([], [], data.extra, np.flatnonzero(data.same), 2000, 0)
+    inputs = load_inputs("own_x", "own_length", "observed", "is_ruled")
+    observed, own_length, is_ruled = inputs["observed"], inputs["own_length"], inputs["is_ruled"]
+    # The built-in threshold: the calibration of the averaged networks on our roads.
+    p_fail = np.array(
+        [1.0 - p_pass for _, p_pass in distributions_of(run["own"].mean(axis=0), own_length)]
+    )
+    threshold = calibrated_threshold(p_fail[~is_ruled], (observed != NO_OOB)[~is_ruled])
+    arrays: dict[str, NDArray[Any]] = {
+        name: value.astype(np.float32) for name, value in run.items() if name.startswith("net")
+    }
+    arrays |= {f"speed/{name}": value for name, value in speed.state().items()}
+    arrays |= {
+        "nets": np.array(nets),
+        "dilations": np.array([int(d) for d in str(settings["dilations"]).split("-")]),
+        "oob_threshold": np.array(oob_threshold),
+        "threshold": np.array(threshold),
+        "generator": np.array(0.0),  # the generator column: 0 = Frenetic, like our roads
+    }
+    SHIPPED.parent.mkdir(exist_ok=True)
+    np.savez_compressed(SHIPPED, **arrays)
+    print(
+        f"   {nets} networks, built-in threshold {threshold:.4f}: "
+        f"{SHIPPED.stat().st_size / 1e6:.2f} MB -> {SHIPPED}",
+        flush=True,
+    )
+
+    # The tool reads it back: the same inputs, logits and threshold on our roads.
+    conv_hazard.builtin_model.cache_clear()
+    strategy = conv_hazard.ConvHazard(Settings(oob_threshold=oob_threshold))
+    worst_input = worst_logit = 0.0
+    for i, execution in enumerate(data.executions):
+        n = int(own_length[i])
+        x = strategy.point_features(execution.road.points)
+        trained = inputs["own_x"][i, :n].astype(np.float64)
+        worst_input = max(
+            worst_input, float(np.max(np.abs(x[:, :-1] - trained) / (1.0 + np.abs(trained))))
+        )
+        logits = strategy.model.networks.logits(x)
+        worst_logit = max(worst_logit, float(np.abs(logits - run["own"][:, i, :n].mean(0)).max()))
+    strategy.fit(data.executions)
+    print(
+        f"   the tool on our {len(data.executions)} roads: largest input difference "
+        f"{worst_input:.1e} (relative), largest logit difference {worst_logit:.1e}; "
+        f"Initialize on all of them chooses {strategy.decision_threshold:.4f}"
+    )
+
+
 # --- main -----------------------------------------------------------------------------
 
 
@@ -784,7 +947,17 @@ def part_evaluate(seeds: Sequence[int], tags: Sequence[str], blends: Sequence[fl
     "--part",
     required=True,
     type=click.Choice(
-        ["inputs", "inputs-ambiegen", "train", "boost-folds", "blend", "numpy-check", "evaluate"]
+        [
+            "inputs",
+            "inputs-ambiegen",
+            "train",
+            "boost-folds",
+            "blend",
+            "numpy-check",
+            "evaluate",
+            "answers",
+            "export",
+        ]
     ),
 )
 @click.option("--seeds", default=",".join(map(str, SEEDS)), show_default=True)
@@ -795,7 +968,11 @@ def part_evaluate(seeds: Sequence[int], tags: Sequence[str], blends: Sequence[fl
     show_default=True,
     help="--part train: which models (groups held out) to train.",
 )
-@click.option("--tag", default="", help="--part train: name of the run's results.")
+@click.option(
+    "--tag",
+    default="",
+    help="--part train: name of the run's results; --part answers, export: the run to use.",
+)
 @click.option(
     "--grouping", default=0, show_default=True, help="--part train: how the groups are drawn."
 )
@@ -841,6 +1018,10 @@ def main(
         part_blend(tag)
     elif part == "numpy-check":
         part_numpy_check(tag)
+    elif part == "answers":
+        part_answers(tag, seed_list)
+    elif part == "export":
+        part_export(tag)
     else:
         weights = [float(b) for b in blends.split(",") if b]
         part_evaluate(seed_list, [t.strip() for t in tags.split(",")], weights)
