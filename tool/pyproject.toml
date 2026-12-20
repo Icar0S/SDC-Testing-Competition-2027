@@ -4,7 +4,7 @@
 # so shapely/GEOS give bit-identical geometry and gRPC behaves identically.
 [project]
 name = "sdc-minimizer"
-version = "1.1.0"
+version = "1.2.0"
 description = "CurveCut: intra-scenario test minimizer for the SDC Testing Competition 2027 (ICST 2027)."
 readme = "README.md"
 license = "GPL-3.0-or-later"

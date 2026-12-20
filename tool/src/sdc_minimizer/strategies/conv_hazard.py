@@ -165,37 +165,62 @@ class ConvHazard(Strategy):
             )
             self.fallback.fit(executions)
             return
-        self.decision_threshold = self.model.threshold
         oob_threshold = self.settings.oob_threshold
-        p_fail, failing = [], []
+        roads, p_fail, failing = [], [], []
         for e in executions:
             if len(e.road) < MIN_POINTS or self.start_answer(e.road.points) is not None:
                 continue  # the road-start rule or -1 answers these, not the threshold
             label = first_oob_road_index(e.road.points, e.trajectory.points, oob_threshold)
+            roads.append(e)
             p_fail.append(1.0 - first_oob_distribution(self.hazard(e.road.points))[1])
             failing.append(label != NO_OOB)
-        fails = np.array(failing, dtype=bool)
-        if min(int(fails.sum()), int((~fails).sum())) < MIN_EACH:
+        self.fit_decision(executions, roads, np.array(p_fail), np.array(failing, dtype=bool))
+
+    def fit_decision(
+        self,
+        executions: Sequence[TestExecution],
+        roads: Sequence[TestExecution],
+        p_fail: NDArray[np.float64],
+        failing: NDArray[np.bool_],
+    ) -> bool:
+        """Choose the threshold on the networks' P(fail); return whether Initialize chose it.
+
+        Args:
+            executions: Every executed test of ``Initialize``.
+            roads: The ones the threshold learns from: long enough, and not
+                answered by the road-start rule.
+            p_fail: The networks' P(fail) of each of ``roads``.
+            failing: Whether each of ``roads`` failed.
+        """
+        del executions  # conv_stack's local model learns from them; the threshold does not
+        self.decision_threshold = self.model.threshold
+        if min(int(failing.sum()), int((~failing).sum())) < MIN_EACH:
             logger.info(
                 "%s: %d failing and %d passing training roads, fewer than %d of each; "
                 "keeping the built-in threshold %.3f",
                 self.name,
-                int(fails.sum()),
-                int((~fails).sum()),
+                int(failing.sum()),
+                int((~failing).sum()),
                 MIN_EACH,
                 self.decision_threshold,
             )
-            return
-        self.decision_threshold = calibrated_threshold(np.array(p_fail), fails)
+            return False
+        self.decision_threshold = calibrated_threshold(p_fail, failing)
         logger.info(
             "%s: threshold chosen on %d training roads (%d failing): predict an OOB when "
             "P(fail) >= %.3f (built-in: %.3f)",
             self.name,
-            len(fails),
-            int(fails.sum()),
+            len(roads),
+            int(failing.sum()),
             self.decision_threshold,
             self.model.threshold,
         )
+        return True
+
+    def decision_p_fail(self, points: Points, p_fail: float) -> float:
+        """The P(fail) that :meth:`predict` compares with the threshold: the networks' own."""
+        del points  # conv_stack also reads the road
+        return p_fail
 
     def predict(self, road: Road) -> int:
         """The median first-OOB index if a failure is likely enough, else ``-1``."""
@@ -207,6 +232,6 @@ class ConvHazard(Strategy):
         if len(road) < MIN_POINTS:
             return NO_OOB
         p_first, p_pass = first_oob_distribution(self.hazard(road.points))
-        if 1.0 - p_pass < self.decision_threshold:
+        if self.decision_p_fail(road.points, 1.0 - p_pass) < self.decision_threshold:
             return NO_OOB
         return median_index(p_first)
