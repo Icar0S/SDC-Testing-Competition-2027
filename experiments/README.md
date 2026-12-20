@@ -1281,7 +1281,8 @@ failures our roads' threshold finds (`calibrated`, 5 seeds):
 Shipped on 19 Dec as the image's default, `conv_hazard` (`v1.1.0`), after the
 team decided to use a model pre-trained on other SensoDat collections (see
 [competition-rules.md](../docs/competition-rules.md#the-forum-and-other-submissions)).
-Still open: a sure 80 % (the threshold, Result 3); the networks at other OOB
+Still open then: a sure 80 % (the threshold, Result 3; Path 9 found it is
+not the threshold, and shipped `conv_stack`); the networks at other OOB
 thresholds (there `conv_hazard` is `speed_hazard`); and the generator column
 for roads of other generators (0, "Frenetic", now).
 
@@ -1306,4 +1307,176 @@ uv run --with torch python experiments/path8_sequence_model.py --part train --fo
   --net dropout=0.2,weight_decay=0.001
 uv run --with torch python experiments/path8_sequence_model.py --part train --folds 0 --tag probe_raw \
   --net inputs=raw
+```
+
+## Path 9: toward a sure 80 %, the threshold and a model of the campaign
+
+Script: [`path9_campaign_stack.py`](path9_campaign_stack.py). Outcome:
+**shipped on 20 Dec as `conv_stack`**, the image's default since `v1.2.0`:
+**80.35 % right decisions** over 10 seeds (80.0–80.7 % in 9 of them, 79.45 %
+in one), against 79.21 % for `conv_hazard`, with the same answers' distance
+(median 2 points). No threshold rule gets there (Result 1): the point comes
+from a model of the campaign itself, fitted in `Initialize` (Results 2 to 4).
+
+**The question.** `conv_hazard` makes 79.1 % right decisions over 5 seeds,
+and the best single threshold, chosen on all 866 of our roads, gives 80.25 %
+(Path 8, Result 3; fact 24 of the roadmap). Does the shipped threshold rule
+lose that point, and would a steadier rule get it? If not, what can
+`Initialize` add to the networks?
+
+### How we measured
+
+* The networks are `conv_hazard`'s (Path 8's `ambiegen` run) and stay fixed.
+  Only what `Initialize` would learn is fitted, on the training roads of each
+  fold: 5-fold cross-validation, seeds 42 to 46 (and 47 to 51 for Result 3),
+  the folds of `make eval-local`.
+* **The 20 Frenetic campaigns** with at least 500 roads (Path 4's data): the
+  networks' P(fail) out of group (each road scored by the network that did
+  not train on it), and 5-fold cross-validation inside each campaign. Unlike
+  ours, those campaigns are not new to the networks: they trained on other
+  roads of each.
+
+### Result 1: no threshold rule gets the point
+
+Mean right decisions. Ours: 5 seeds, the threshold's mean ± standard deviation
+over the 25 folds. Campaigns: the mean over the 20, and the difference from
+`calibrated`, with the campaigns where it is better and worse.
+
+| Rule, chosen on the training roads | Ours | per seed | threshold | 20 campaigns | vs `calibrated` |
+|---|---|---|---|---|---|
+| **`calibrated`** (shipped: the logistic calibration's P(fail) = 0.5) | **79.15 %** | 78.98–79.56 % | 0.279 ± 0.014 | 83.81 % | |
+| `tuned`: the most right decisions on the training roads | 79.45 % | 78.29–79.91 % | 0.310 ± 0.037 | 83.81 % | −0.00 (7 / 13) |
+| `rate`: as many failures predicted as there are | 78.75 % | 78.64–78.87 % | 0.240 ± 0.007 | 83.74 % | −0.08 (8 / 12) |
+| `Frenetic slope`: the Frenetic roads' slope, our intercept | 78.71 % | 78.41–78.98 % | 0.264 ± 0.012 | 83.75 % | −0.06 (5 / 13) |
+| `floor`: a share of failures the networks cannot see | 79.15 % | 78.98–79.56 % | 0.279 ± 0.014 | 83.82 % | +0.01 (8 / 6) |
+| `prior 200`: the calibration with a prior at the Frenetic one, worth 200 roads | 79.70 % | 79.45–79.91 % | 0.328 ± 0.012 | 83.85 % | +0.04 (12 / 6) |
+| `smooth 0.2`: the most right decisions, each road smoothed over the threshold | 79.33 % | 78.52–79.91 % | 0.330 ± 0.031 | 83.86 % | +0.05 (9 / 11) |
+| `bagged tuned`: the median `tuned` over 100 resamples | 79.47 % | 78.41–79.91 % | 0.316 ± 0.032 | 83.87 % | +0.06 (8 / 11) |
+| *The best threshold on the test roads themselves* | *80.25 %* (all 866) | | *0.294* | *84.60 %* | *+0.79 (20 / 0)* |
+
+* **The best threshold on the test roads is out of reach.** On each of the 20
+  campaigns it beats `calibrated` by 0.79 points on average, and no rule that
+  sees only the training roads gets more than 0.06 of that. Our gap (80.25 %
+  against 79.15 %, 1.1 points) is of the same kind: what a threshold chosen
+  with the answers in hand promises, not what a rule loses. Fact 24 read it
+  as a loss to win back; it is not one.
+* **The rules that win on our roads fit one bin.** `prior 200`, `tuned`,
+  `smooth` and `bagged` land at 0.31–0.33, where a fixed threshold gives
+  79.7 %: our 38 roads with P(fail) 0.25 to 0.30 fail less often (34 %) than
+  their neighbours (47 % below, 59 % above). On the campaigns these rules gain
+  nothing, so we read that bin as noise and keep `calibrated`.
+* `floor`'s share of unseen failures goes to zero on our roads: the
+  calibration's flatter slope already explains them, so it is `calibrated`.
+
+### Result 2: what the networks miss on our roads
+
+The networks' P(fail) on ours (not counting the 5 roads of the road-start
+rule) and, out of group, on the Frenetic roads:
+
+| Networks' P(fail) | Our roads | fail | Frenetic roads | fail |
+|---|---|---|---|---|
+| below 0.1 | 446 | **10.8 %** | 9,112 | 2.9 % |
+| 0.1 to 0.2 | 90 | 33.3 % | 1,627 | 16.8 % |
+| 0.2 to 0.3 | 76 | 40.8 % | 1,157 | 26.9 % |
+| 0.3 to 0.4 | 39 | 61.5 % | 930 | 37.4 % |
+| 0.4 to 0.6 | 72 | 61.1 % | 1,641 | 48.2 % |
+| 0.6 and more | 138 | 84.8 % | 3,701 | 72.6 % |
+
+On the Frenetic roads the networks are honest; on ours, roads fail more often
+than they say at every level, most of all among those they call safe: 48 of
+our failures are roads with P(fail) below 0.1, which no threshold reaches.
+The networks never saw `campaign_11_frenetic`, and something about it makes
+the car fail more often than on the roads they learned from. A model fitted
+on the campaign's own tests can see part of it.
+
+### Result 3: what `Initialize` can add
+
+Mean of 10 seeds (42 to 51); "fixed" and "broke": roads per seed whose
+decision becomes right or wrong, against `conv_hazard`. "Found": the failures
+predicted, of 299.
+
+| Variant (fitted on the training roads of each fold) | Right | per seed | AUC | Median distance | Found | Within ±5 | Fixed | Broke |
+|---|---|---|---|---|---|---|---|---|
+| `conv_hazard`: the networks, `calibrated` | 79.21 % | 78.98–79.56 % | 0.864 | 2 | 196 | 54.3 % | | |
+| recalibrated: `sigmoid(a + b logit)` at every point | 78.86 % | 78.52–79.21 % | 0.863 | 2 | 191 | 52.4 % | 9.7 | 12.8 |
+| the networks' logit as one more input of `speed_hazard` | 78.64 % | 77.94–79.21 % | 0.862 | 2 | 193 | 53.5 % | 34.2 | 39.2 |
+| **`conv_stack`**: the networks' and a local `speed_hazard`'s P(fail), combined per road | **80.35 %** | **79.45–80.72 %** | 0.864 | 2 | 204 | 56.2 % | 26.8 | 17.0 |
+
+* **`conv_stack` learns three numbers.** `speed_hazard` is fitted on the
+  training roads exactly as `speed_hazard` fits itself; then a logistic
+  regression of each road's outcome on both models' P(fail), in logit:
+  `P(fail) = sigmoid(w0 + w1 logit(p_networks) + w2 logit(p_speed_hazard))`,
+  with `speed_hazard`'s L2 penalty. The weights barely move between folds:
+  about 0.69, 0.60 and 0.31. The threshold is `calibrated` on that P(fail);
+  the answer's road point is still the networks' median.
+* **It passes 80 % in 9 of 10 seeds** (80.02–80.72 %; seed 47: 79.45 %). It
+  fixes about 27 decisions per seed and breaks 17: 10 roads net. On its own,
+  27 against 17 is not conclusive (a sign test gives p = 0.17); Result 4 adds
+  that it does no harm where it has nothing to correct.
+* **The ranking does not change overall** (AUC 0.864): the gain is in the
+  decisions, near the threshold. It finds 9 more failures per seed with 1
+  fewer false alarm (recall 68.3 % against 65.4 %, precision 73.0 % against
+  71.9 %), and 1.9 points more of the failing tests within ±5 road points.
+* **The two other variants lose.** A recalibration of every point changes
+  the hazards monotonically, and learns nothing about the roads it got wrong.
+  `speed_hazard` with the networks' logit learns 31 weights from 693 roads and
+  changes about 73 decisions per seed, more of them for the worse.
+* A probe outside the script fitted the combination on `speed_hazard`'s P(fail)
+  out of sample (5 inner folds, 5 times the fits): 79.91 % and 79.79 % on
+  seeds 42 and 43, against 80.25 % and 80.02 % in sample. In sample,
+  `speed_hazard`'s P(fail) is a little too sure, which gives it more weight
+  (0.31 against 0.13–0.17), and that weight is what helps here.
+
+### Result 4: on the Frenetic campaigns, nothing
+
+`conv_stack`'s combination against the networks alone on the 20 campaigns
+(seed 42): 83.85 % for the networks, 83.78 % combined, a difference of
+**−0.07 points** (standard deviation 0.63 from campaign to campaign; better
+in 8, worse in 10, the same in 2), from +1.47 to −1.04. The AUC moves by
+−0.002 on average.
+
+The networks were trained on other roads of these campaigns, so there is
+little for a model of the campaign to correct, and the combination neither
+helps nor harms on average. On ours, a campaign the networks never saw, it
+fixes 10 roads net per seed. Expect the gain on campaigns that are new to the
+networks, and nothing on the others.
+
+### Shipped: `conv_stack`
+
+* **The strategy:** `ConvStack` in
+  [`conv_stack.py`](../tool/src/sdc_minimizer/strategies/conv_stack.py), a
+  `conv_hazard` whose `Initialize` also fits `speed_hazard` on every streamed
+  test and the combination of Result 3 on the roads the threshold learns from.
+  The networks decide alone, as `conv_hazard`, without `Initialize`, with
+  fewer than 10 failing or 10 passing roads, or when the regression does not
+  give both models a positive weight. At an OOB threshold other than 0.5 it
+  is `speed_hazard`, as `conv_hazard` is.
+* **The tool's own harness gives the same answers:** `make eval-local
+  STRATEGY=conv_stack` makes 80.4 % with seed 42, 205 failures found, median
+  distance 2 points, the numbers of `--part stack` for seed 42 (80.37 %). The
+  official flow (`--split none`): 81.1 %, against `conv_hazard`'s 78.9 %.
+  The official evaluator, on the image built from this branch, gives the
+  same: 81.1 %, 206 failures found, median distance 2 points (`conv_hazard`'s
+  image on the same day: 78.9 %, 195).
+* **Time:** in the image (one BLAS thread), the official evaluator's
+  `Initialize` on 866 tests takes 18 s wall time, against 13 s for
+  `conv_hazard` on the same day (the server's own count: 15.6 s against 11.3
+  s to fit); an answer about 11 ms with either (mean 11.1 against 11.8 ms
+  over 800 calls). In one process on the laptop, slower that day: 21.3 s
+  against 15.4 s per fold, 16.5 against 16.3 ms per answer.
+
+### Decision
+
+Shipped on 20 Dec as the image's default (`v1.2.0`), which reaches the 80 %
+of our stretch goal on average and in 9 of 10 seeds. The threshold rule stays
+`calibrated` (Result 1). Still open: the networks at other OOB thresholds
+(there `conv_stack` is `speed_hazard`).
+
+### Reproduce
+
+```bash
+uv run python experiments/path9_campaign_stack.py --part rules       # Result 1, 2 minutes
+uv run python experiments/path9_campaign_stack.py --part stack \
+  --seeds 42,43,44,45,46,47,48,49,50,51                                # Result 3, 12 minutes
+uv run python experiments/path9_campaign_stack.py --part campaigns   # Result 4, about 15 minutes
 ```
