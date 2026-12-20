@@ -10,4 +10,4 @@ the logic lives in plain Python modules that can be used without gRPC:
 * ``strategies`` - the pluggable prediction algorithms
 """
 
-__version__ = "1.0.1"
+__version__ = "1.1.0"

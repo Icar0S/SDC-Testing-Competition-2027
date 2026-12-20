@@ -44,9 +44,12 @@ RUN python -m compileall -q src \
 USER sdc
 
 # Defaults; override with `docker run -e SDC_STRATEGY=never_fails ...`.
+# One BLAS thread: conv_hazard's matrix products are small (197 x 64 x 64), and
+# threads cost more than they save there (about 10 % faster answers).
 ENV SDC_PORT=50051 \
-    SDC_STRATEGY=speed_hazard \
-    SDC_LOG_LEVEL=INFO
+    SDC_STRATEGY=conv_hazard \
+    SDC_LOG_LEVEL=INFO \
+    OPENBLAS_NUM_THREADS=1
 EXPOSE 50051
 
 ENTRYPOINT ["python", "-m", "sdc_minimizer"]
