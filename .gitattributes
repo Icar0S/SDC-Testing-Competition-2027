@@ -7,3 +7,4 @@
 *.png binary
 *.bson binary
 *.gz binary
+*.npz binary
