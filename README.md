@@ -310,7 +310,7 @@ To draw one test (lane, trajectory, observed and predicted OOB point) as a PNG:
 - [x] Tool name: **CurveCut** (`TOOL_NAME` in `tool/src/sdc_minimizer/config.py`)
 - [x] **Pre-built image** on ghcr.io, public, linked in `tool/README.md` (`v1.0.1`, with the license inside, since 17 Dec; `v1.2.0`, with `conv_stack`, since 20 Dec; tag the final version before the deadline, see [Publishing the image](#publishing-the-image))
 - [x] Authors listed ([Authors](#authors))
-- [ ] **Pull request** to the competition repository, with `tool/` as `tools/minimizers/CurveCut/` (see [Submitting to the competition](#submitting-to-the-competition))
+- [x] **Pull request** to the competition repository: [#69](https://github.com/christianbirchler-org/sdc-testing-competition/pull/69), with `tool/` as `tools/minimizers/CurveCut/` and the image `v1.2.0`, since 20 Dec (see [Submitting to the competition](#submitting-to-the-competition))
 - [ ] GPU: not used yet. If a model needs it, switch the base image (see the note in `tool/Dockerfile`)
 
 ## Publishing the image
@@ -357,10 +357,20 @@ The competition asks for a pull request to its repository with the tool, a
 `tools/minimizers/`, so ours is `tools/minimizers/CurveCut/`: a copy of the
 files git tracks in `tool/`, which builds on its own.
 
+Ours is pull request
+[#69](https://github.com/christianbirchler-org/sdc-testing-competition/pull/69),
+opened on 20 Dec 2026 from the branch `submit-curvecut` of
+[Icar0S/sdc-testing-competition](https://github.com/Icar0S/sdc-testing-competition),
+with the image `v1.2.0`. GitHub shows *Review required* and *Merging is
+blocked* on it: the competition repository needs a maintainer's approval to
+merge, which is the organizers' step. There is nothing to fix on our side.
+
 1. **Fork** [christianbirchler-org/sdc-testing-competition](https://github.com/christianbirchler-org/sdc-testing-competition)
    on GitHub (once).
 2. **Copy `tool/` into a branch of the fork.** The clone goes in `.cache/`,
-   which git ignores; `git archive` copies only tracked files:
+   which git ignores; `git archive` copies only tracked files. If
+   `git commit` says git does not know who you are, set `user.name` and
+   `user.email` in the clone with `git config`, as in this repository:
 
    ```bash
    git clone https://github.com/Icar0S/sdc-testing-competition .cache/submission/sdc-testing-competition
@@ -379,9 +389,11 @@ files git tracks in `tool/`, which builds on its own.
    `[ICST 2027] Tool Submission: CurveCut`. Give the image's version tag and
    digest (never `latest`), the license and the tool directory.
 4. **To update it before the deadline:** publish a new version (see
-   [Publishing the image](#publishing-the-image)), repeat step 2 on the same
-   branch, and change the image tag in the pull request's description. The
-   organizers evaluate the most recent version after the deadline.
+   [Publishing the image](#publishing-the-image)), then repeat step 2 from
+   `cd` on, in the clone you already have, with `git switch submit-curvecut`
+   and a message such as `Update CurveCut to v1.3.0`. The pull request picks
+   up the pushed commit; change the image tag and digest in its description.
+   The organizers evaluate the most recent version after the deadline.
 
 ## Troubleshooting
 
