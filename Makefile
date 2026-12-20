@@ -35,6 +35,7 @@ PORT      ?= 50051
 STRATEGY  ?= conv_stack
 TARGET    ?= localhost:$(PORT)
 ARGS      ?=
+PAPER_IMAGE ?= curvecut-paper
 
 # Git Bash on Windows rewrites arguments that look like POSIX paths; turn it off.
 export MSYS_NO_PATHCONV := 1
@@ -42,7 +43,7 @@ export MSYS_NO_PATHCONV := 1
 .PHONY: help install lock proto lint format test selfcheck serve \
         docker-build docker-run docker-stop docker-check-offline \
         sensodat-up sensodat-down eval-local eval-grpc eval-official official-name \
-        verify-ground-truth sync-proto plot clean
+        verify-ground-truth sync-proto plot paper clean
 
 help: ## Show this list of commands
 	@awk 'BEGIN {FS = ":.*## "; print "Usage: make <command> [VARIABLE=value]\n\nCommands:"} \
@@ -118,7 +119,12 @@ verify-ground-truth: ## Check our OOB labels against the upstream evaluator's ow
 plot: ## Draw one test as a PNG (ARGS="--test-id ..."; installs matplotlib on first use)
 	$(RUN) --group viz python scripts/plot_test.py --strategy $(STRATEGY) $(ARGS)
 
+paper: ## Build the tool paper, docs/paper/build/main.pdf (TeX Live in Docker)
+	docker build -q -t $(PAPER_IMAGE) - < docs/paper/Dockerfile
+	docker run --rm --mount type=bind,source="$(CURDIR)/docs/paper",target=/paper -w /paper \
+		$(PAPER_IMAGE) latexmk -pdf -outdir=build -interaction=nonstopmode -halt-on-error main.tex
+
 clean: ## Remove caches and results (keeps data/, .venv and Docker volumes)
-	rm -rf .pytest_cache .ruff_cache results
+	rm -rf .pytest_cache .ruff_cache results docs/paper/build
 	find . -path ./.venv -prune -o -path ./.cache -prune -o -name __pycache__ -type d -print \
 		| xargs rm -rf

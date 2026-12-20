@@ -1,0 +1,41 @@
+% Fig. 1: CurveCut's pipeline. Input by main.tex inside a figure environment.
+% Top row (shaded): what CurveCut learns, offline and in Initialize.
+% Bottom row: how Minimize answers one road.
+\begin{tikzpicture}[
+  font=\scriptsize,
+  >={Stealth[length=1.3mm]},
+  box/.style={draw, rounded corners=1.5pt, align=center, text width=23mm,
+    minimum height=12mm, inner sep=1.5pt},
+  learn/.style={box, fill=black!6},
+  flow/.style={->, semithick},
+  lab/.style={font=\tiny, inner sep=0.8pt},
+]
+  % Top row: learning.
+  \node[learn] (tests) at (0, 0)
+    {\textbf{Initialize:} the campaign's executed tests, labelled by the OOB rule};
+  \node[learn] (nets) at (30mm, 0)
+    {\textbf{Offline:} 5 1D CNNs, trained on 30,628 roads of 34 other collections};
+  \node[learn] (fit) at (60mm, 0)
+    {Local hazard model; weights of (\ref{eq:stack}) and threshold $\tau$};
+
+  % Bottom row: answering one road.
+  \node[box] (road) at (0, -20mm)
+    {\textbf{Minimize:} a road. Does the car start out of bounds? Yes: nearest point};
+  \node[box] (hazard) at (30mm, -20mm)
+    {50 inputs per point; hazards $h_i$ of the networks and the local model};
+  \node[box] (decide) at (60mm, -20mm)
+    {Is $P(\text{fail})$ of (\ref{eq:stack}) at least $\tau$? Yes: the networks' median first exit; no: $-1$};
+
+  % Learning.
+  \draw[flow] (tests.north) -- ++(0, 2.5mm) -| (fit.north);
+  \draw[flow] (nets) -- node[lab, above] {$p_{\mathrm{net}}$} (fit);
+
+  % Answering.
+  \draw[flow] (road) -- (hazard);
+  \draw[flow] (hazard) -- (decide);
+  \draw[flow] (nets) -- node[lab, right] {networks} (hazard);
+  \coordinate (mid) at ($(fit.south)!0.5!(decide.north)$);
+  \draw[flow] ([xshift=3mm]fit.south west) |- node[lab, above, pos=0.75] {local model}
+    ([xshift=-3mm]hazard.north east |- mid) -- ([xshift=-3mm]hazard.north east);
+  \draw[flow] (fit) -- node[lab, right] {$w$, $\tau$} (decide);
+\end{tikzpicture}
