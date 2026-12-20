@@ -3,12 +3,14 @@
 *Em português: [status-and-roadmap.pt-BR.md](status-and-roadmap.pt-BR.md). Both
 versions say the same thing; update them together.*
 
-*Last updated: 2026-12-20, with `conv_stack`, Path 9's model of the campaign
-shipped as the image's default on the branch `feat/conv-stack` (`v1.2.0` once
-merged and tagged), and the first runs of the official evaluator on the
-images of `conv_hazard` and `conv_stack`. `conv_hazard`, Path 8's networks,
-is on `main` since PR #10 (20 Dec); the tool's name, CurveCut, its image on
-ghcr.io (`v1.0.1`), its licence, GPL-3.0, and its authors since 17 Dec.
+*Last updated: 2026-12-20, with the submission: pull request
+[#69](https://github.com/christianbirchler-org/sdc-testing-competition/pull/69)
+to the competition repository, with the image `v1.2.0`. Its default is
+`conv_stack`, Path 9's model of the campaign (PR #11), and the published
+image gives the same 81.1 % in the official evaluator as the one built
+locally. `conv_hazard`, Path 8's networks, is on `main` since PR #10 (20 Dec);
+the tool's name, CurveCut, its image on ghcr.io, its licence, GPL-3.0, and
+its authors since 17 Dec.
 Unless stated otherwise, numbers are on SensoDat `campaign_11_frenetic` with
 the default OOB threshold 0.5.*
 
@@ -23,6 +25,13 @@ which next steps can bring us closest to the best possible tool.
   on the same 10 seeds). On the failures it finds, its answer is a median of
   **2 road points** from the true one. It is the Docker image's default from
   `v1.2.0` on.
+* **Submitted on 20 Dec:** pull request
+  [#69](https://github.com/christianbirchler-org/sdc-testing-competition/pull/69)
+  adds `tool/` to the competition repository as `tools/minimizers/CurveCut/`,
+  with the image `ghcr.io/icar0s/curvecut:v1.2.0`. It can be updated until
+  15 Jan, and the last version is the one evaluated. GitHub shows *Review
+  required* on it: merging needs the approval of a maintainer, which is the
+  organizers' step, not something for us to fix.
 * **New on 20 Dec, `conv_stack` (Path 9):** `conv_hazard`'s five networks
   (pre-trained on 30,628 roads of 34 other SensoDat collections, run in
   numpy; Path 8, shipped on 19 Dec), with the pass/fail decision corrected
@@ -53,8 +62,8 @@ which next steps can bring us closest to the best possible tool.
   one by 0.79 points, in all 20, and seven other threshold rules gain at most
   0.06. The point came from a model of the campaign instead (`conv_stack`).
 * **Best next steps, in order** (details in [section 4](#4-next-steps)):
-  1. merge, tag `v1.2.0` and submit: the team decided on 20 Dec to close the
-     scope once 80 % is reached;
+  1. the tool paper's first draft (due 20 Feb). The scope stays closed at
+     80 %; a new version goes to pull request #69 only if it is better;
   2. the networks at OOB threshold 0.25 (now `speed_hazard` answers there);
   3. Path 3, a "where" model inside the failing curve.
 * **Settled:** Path 2 (drift extremes) stops after its probe. The gradient
@@ -64,8 +73,9 @@ which next steps can bring us closest to the best possible tool.
 
 ## Our progress so far
 
-All of this but the last row is on `main` (PRs #1 to #10); the last row is
-on the branch `feat/conv-stack`. Rows in italics are experiments, not shipped
+All of this is on `main` (PRs #1 to #11), and the image of the last row,
+`v1.2.0`, is the one submitted (pull request #69 to the competition
+repository). Rows in italics are experiments, not shipped
 in the image. The repository started on 10 Dec. The numbers are 5-fold
 cross-validation over 5 seeds at OOB threshold 0.5 (10 seeds for
 `conv_stack`; its first 5 give the same 80.35 %), for the best strategy of
@@ -82,7 +92,7 @@ the same 866 tests, so its numbers are slightly optimistic.
 | 15 Dec | #8 | *Path 4: a gradient boosting hazard model pre-trained on the other Frenetic collections (not shipped)* | *78.5 %* | *3.0 points* | *59.7 %* | *not run* |
 | 19 Dec | #9 | *Path 8: a convolutional hazard model pre-trained on all 34 collections, alone or averaged with Path 4's ensemble* | *79.1–80.0 %* | *2 points* | *59–60 %* | *not run* |
 | 20 Dec | #10 | `conv_hazard`, the image's default in `v1.1.0`: Path 8's 5 networks alone, in numpy | 79.1 % | 2 points | 59.5 % | 78.9 % |
-| *not merged* | *branch* | `conv_stack`, the image's default from `v1.2.0`: `conv_hazard`'s networks, with the pass/fail decision corrected in `Initialize` by a `speed_hazard` of the campaign (Path 9) | **80.35 %** | **2 points** | **61.7 %** | **81.1 %** |
+| 20 Dec | #11 | `conv_stack`, the image's default from `v1.2.0`, the submitted one: `conv_hazard`'s networks, with the pass/fail decision corrected in `Initialize` by a `speed_hazard` of the campaign (Path 9) | **80.35 %** | **2 points** | **61.7 %** | **81.1 %** |
 
 * **Since the base:** about +9.7 points of right decisions, the median
   distance down from 11 to 2 points, and four times as many failing tests
@@ -108,7 +118,7 @@ The paths of the roadmap:
 | 6. Failures at the road start | **Done and shipped** (PR #6) |
 | 7. A physics speed profile | Done, **not shipped** (PR #5): it stays in the code, off. The gradient boosting speed model it tried to match is dropped (it made Path 4's model worse) |
 | 8. A convolutional hazard model that reads the whole road | **Done** (PR #9) and **shipped** as `conv_hazard` (PR #10): AUC 0.864, 79.1 % right decisions; its networks answer in `conv_stack` too |
-| 9. A model of the campaign in `Initialize` | **Done and shipped** as `conv_stack` (branch `feat/conv-stack`): 80.35 % right decisions. A steadier threshold rule, tried first, gains nothing (fact 27) |
+| 9. A model of the campaign in `Initialize` | **Done and shipped** as `conv_stack` (PR #11, submitted in `v1.2.0`): 80.35 % right decisions. A steadier threshold rule, tried first, gains nothing (fact 27) |
 
 ---
 
@@ -198,8 +208,11 @@ the data allows (section 3).
   * It works without internet and runs as a non-root user.
   * It never crashes on bad input: it always answers `-1` or a valid index.
   * It works even if `Initialize` is never called.
-* **The official evaluator** runs end to end against our image: `name`,
-  `initialize`, `minimize --evaluation`.
+* **The official evaluator** runs end to end against our image, the
+  published `v1.2.0` included: `name`, `initialize`, `minimize --evaluation`.
+* **The submission:** pull request #69 to the competition repository, with
+  `tool/` as `tools/minimizers/CurveCut/` and the image `v1.2.0` (steps in
+  the README's *Submitting to the competition*).
 * **Our ground truth** reproduces the evaluator's labels exactly, on all 866
   tests, at thresholds 0.5 and 0.25 (`make verify-ground-truth`).
 * **An evaluation harness** with three levels:
@@ -242,7 +255,7 @@ are slightly optimistic:
 | `curve_danger` | 72.7 % | 10 points | 157 (110) |
 | `speed_hazard` | 75.1 % | 6 points | 201 (142) |
 | `conv_hazard` (the evaluator on the image, 20 Dec) | 78.9 % | 2 points | 274 (195) |
-| **`conv_stack`** (the evaluator on the image, 20 Dec) | **81.1 %** | **2 points** | 277 (206) |
+| **`conv_stack`** (the evaluator on the image built locally and on the published `v1.2.0`, 20 Dec) | **81.1 %** | **2 points** | 277 (206) |
 
 On the image, `conv_stack` also answers 62.2 % of the failing tests within
 ±10 road points and 11.0 % exactly, with a precision of 74.4 % and a recall
@@ -407,11 +420,15 @@ their results in [experiments/README.md](../experiments/README.md).
 
 ### Open items before submission
 
+Done on 20 Dec: `v1.2.0` tagged and public on ghcr.io; the published image
+checked offline and with the official evaluator (81.1 %, as when built
+locally); pull request
+[#69](https://github.com/christianbirchler-org/sdc-testing-competition/pull/69)
+opened in the competition repository.
+
 | Item | Why it matters | Effort |
 |---|---|---|
-| Tag `v1.2.0` once `feat/conv-stack` is merged (it publishes the image with `conv_stack`; `tool/README.md` already links it; `v1.1.0` need not be tagged), and the final version before the deadline. `v1.0.0` and `v1.0.1` are public on ghcr.io since 17 Dec (steps in the README's *Publishing the image*) | the submission links a pre-built image | minutes |
-| Pull the published `v1.2.0` image and run it once offline (`make docker-check-offline IMAGE=ghcr.io/icar0s/curvecut:v1.2.0`) and through the official evaluator (`make eval-official`) | the official evaluator ran on 20 Dec on images built locally from the branches (`conv_hazard` 78.9 %, `conv_stack` 81.1 %); the published one should give the same | an hour |
-| The pull request to the competition repository, in `tools/minimizers/` | the preferred way to submit; it can be updated until 15 Jan, and the last version is the one evaluated ([competition-rules.md](competition-rules.md#the-forum-and-other-submissions)) | an hour |
+| Only if a later version is better than `v1.2.0`: tag it and update pull request #69 (step 4 of the README's *Submitting to the competition*) | the last version before 15 Jan is the one evaluated ([competition-rules.md](competition-rules.md#the-forum-and-other-submissions)) | an hour |
 | Update the PR #2 description on GitHub | it is merged, but its description still says the strategy always answers `-1` (cosmetic) | minutes |
 
 ---
@@ -474,14 +491,15 @@ failures, 67 false alarms; 58 of the misses have P(fail) below 0.25), and
 Done on 14 Dec (PRs #6 and #5): `speed_hazard` as the image default, Path 6,
 Path 7 (not shipped) and the first step of Path 5. Done on 15 Dec, as
 experiments (PR #8): Path 4 and a probe of Path 2; on 17 Dec (PR #9): Path 8.
-Done on 19 Dec (PR #10): Path 8 shipped as `conv_hazard`; on 20 Dec, on the
-branch `feat/conv-stack`: Path 9, shipped as `conv_stack` (details below).
+Done on 19 Dec (PR #10): Path 8 shipped as `conv_hazard`; on 20 Dec
+(PR #11): Path 9, shipped as `conv_stack` (details below), then tagged as
+`v1.2.0` and submitted (pull request #69 to the competition repository).
 The rest, ranked by expected gain for the effort, with what we already
 measured:
 
 | # | Step | Evidence so far | Expected gain | Effort | Risk |
 |---|---|---|---|---|---|
-| 1 | **Merge, tag `v1.2.0` and submit** | `conv_stack` reaches 80 % (80.35 % over 10 seeds, 81.1 % in the official evaluator on the image built from the branch); the team decided on 20 Dec to close the scope at 80 % | the submitted image is the one we measured; the pull request to the competition repository | an hour, then the submission | low |
+| 1 | **Merge, tag `v1.2.0` and submit: done on 20 Dec** | `conv_stack` reaches 80 % (80.35 % over 10 seeds, 81.1 % in the official evaluator, on the image built locally and on the published one); the team closed the scope at 80 % | pull request #69 to the competition repository, with the image we measured | done | low |
 | 2 | **The networks at OOB threshold 0.25** | the organizers may use it; there `conv_stack` is `speed_hazard`, because the networks learned the 0.5 labels | Path 8's gain at 0.25 too, if it holds there | 1–2 days: new labels, 5 networks, about 90 minutes of training | medium |
 | 3 | **Path 3: a "where" model inside the failing curve** | with `conv_stack`, about 82 % of the failures found are within ±5 road points | more answers within ±5 | 2–3 days | medium |
 
@@ -796,11 +814,11 @@ misses on a new campaign, a small model of that campaign can correct (fact
 | Week | Focus |
 |---|---|
 | 13 Dec | **Done:** the base (PRs #1–#3); Path 1, shipped as `speed_hazard` (PR #4). Probes for the next steps. |
-| 14–20 Dec | **Done:** `speed_hazard` as the image default; Path 6 (road start); Path 7 (physics speed profile, not shipped); Path 5's first step, the threshold (PRs #6 and #5); Path 4 and the probe of Path 2 (experiments, PR #8); the name, CurveCut, the image on ghcr.io (`v1.0.1`), the licence (GPL-3.0-or-later) and the authors in the README (17 Dec); Path 8 (experiments, PR #9, 17 Dec); what the organizers said in the forum; `conv_hazard`, Path 8 shipped as the image default (PR #10, 19 Dec); Path 9 and `conv_stack`, the image default from `v1.2.0` (branch `feat/conv-stack`, 20 Dec), which reaches 80 %; the official evaluator on both images (20 Dec). **Next:** merge, tag `v1.2.0`. |
-| 21–27 Dec | **The submission** (the team closes the scope at 80 %, 20 Dec): tag `v1.2.0`, check the published image offline and with the official evaluator, the pull request to the competition repository (`tools/minimizers/`). Then the tool paper's first draft. If time allows: the networks at OOB threshold 0.25. |
+| 14–20 Dec | **Done:** `speed_hazard` as the image default; Path 6 (road start); Path 7 (physics speed profile, not shipped); Path 5's first step, the threshold (PRs #6 and #5); Path 4 and the probe of Path 2 (experiments, PR #8); the name, CurveCut, the image on ghcr.io (`v1.0.1`), the licence (GPL-3.0-or-later) and the authors in the README (17 Dec); Path 8 (experiments, PR #9, 17 Dec); what the organizers said in the forum; `conv_hazard`, Path 8 shipped as the image default (PR #10, 19 Dec); Path 9 and `conv_stack`, the image default from `v1.2.0` (PR #11, 20 Dec), which reaches 80 %; the official evaluator on both images (20 Dec); `v1.2.0` tagged, its published image checked offline and with the official evaluator, and the submission, pull request #69 to the competition repository (20 Dec). **Next:** the tool paper. |
+| 21–27 Dec | The tool paper's first draft (the submission was done on 20 Dec, and the scope stays closed at 80 %). If time allows: the networks at OOB threshold 0.25. |
 | 28 Dec – 3 Jan | The tool paper (due 20 Feb). Only if the scope is reopened: the networks at 0.25, then Path 3. |
 | 4–10 Jan | The tool paper. A last official run on the published image. |
-| 11–15 Jan | If anything changed: a new tag and the pull request updated (the last version before the deadline is the one evaluated). |
+| 11–15 Jan | If anything changed: a new tag and pull request #69 updated (the last version before the deadline is the one evaluated). |
 
 After the submission, the same numbers and lessons feed the tool paper
 (20 Feb).

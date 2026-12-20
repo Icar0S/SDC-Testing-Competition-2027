@@ -3,13 +3,14 @@
 *In English: [status-and-roadmap.md](status-and-roadmap.md). As duas versões
 dizem a mesma coisa; atualize as duas juntas.*
 
-*Última atualização: 2026-12-20, com o `conv_stack`, o modelo da campanha do
-Caminho 9 entregue como padrão da imagem na branch `feat/conv-stack`
-(`v1.2.0` depois do merge e da tag), e as primeiras rodadas do avaliador
-oficial nas imagens do `conv_hazard` e do `conv_stack`. O `conv_hazard`, as
-redes do Caminho 8, está no `main` desde o PR #10 (20/12); o nome da
-ferramenta, CurveCut, a imagem dela no ghcr.io (`v1.0.1`), a licença,
-GPL-3.0, e os autores desde 17/12. Salvo indicação, os números são do
+*Última atualização: 2026-12-20, com a submissão: o pull request
+[#69](https://github.com/christianbirchler-org/sdc-testing-competition/pull/69)
+no repositório da competição, com a imagem `v1.2.0`. O padrão dela é o
+`conv_stack`, o modelo da campanha do Caminho 9 (PR #11), e a imagem
+publicada dá no avaliador oficial os mesmos 81,1 % da construída localmente.
+O `conv_hazard`, as redes do Caminho 8, está no `main` desde o PR #10
+(20/12); o nome da ferramenta, CurveCut, a imagem dela no ghcr.io, a
+licença, GPL-3.0, e os autores desde 17/12. Salvo indicação, os números são do
 SensoDat `campaign_11_frenetic` com o limiar OOB padrão de 0,5.*
 
 Esta página responde a três perguntas: o que estamos construindo, onde estamos,
@@ -24,6 +25,14 @@ possível.
   79,2 % nas mesmas 10 seeds). Nas falhas que ele encontra, a resposta fica a
   uma mediana de **2 pontos da estrada** do ponto verdadeiro. Ele é o padrão
   da imagem Docker a partir da `v1.2.0`.
+* **Submetido em 20/12:** o pull request
+  [#69](https://github.com/christianbirchler-org/sdc-testing-competition/pull/69)
+  adiciona a `tool/` ao repositório da competição como
+  `tools/minimizers/CurveCut/`, com a imagem
+  `ghcr.io/icar0s/curvecut:v1.2.0`. Dá para atualizá-lo até 15/01, e a última
+  versão é a avaliada. O GitHub mostra *Review required* nele: o merge
+  precisa da aprovação de um mantenedor, que é o passo dos organizadores, não
+  algo para nós corrigirmos.
 * **Novo em 20/12, o `conv_stack` (Caminho 9):** as cinco redes do
   `conv_hazard` (pré-treinadas em 30.628 estradas de 34 outras coleções do
   SensoDat, rodando em numpy; o Caminho 8, entregue em 19/12), com a decisão
@@ -57,8 +66,9 @@ possível.
   máximo 0,06. O ponto veio de um modelo da campanha (`conv_stack`).
 * **Melhores próximos passos, em ordem** (detalhes na
   [seção 4](#4-próximos-passos)):
-  1. fazer o merge, criar a tag `v1.2.0` e submeter: o time decidiu em 20/12
-     fechar o escopo quando chegasse aos 80 %;
+  1. o primeiro rascunho do artigo da ferramenta (prazo 20/02). O escopo
+     continua fechado nos 80 %; uma versão nova só vai para o pull request
+     #69 se for melhor;
   2. as redes no limiar OOB 0,25 (hoje quem responde lá é o `speed_hazard`);
   3. o Caminho 3, um modelo de "onde" dentro da curva que falha.
 * **Resolvido:** o Caminho 2 (extremos do desvio lateral) para depois do
@@ -69,8 +79,9 @@ possível.
 
 ## Nosso progresso até agora
 
-Tudo isto, menos a última linha, já está no `main` (PRs #1 a #10); a última
-linha está na branch `feat/conv-stack`. As linhas em itálico são
+Tudo isto já está no `main` (PRs #1 a #11), e a imagem da última linha, a
+`v1.2.0`, é a submetida (pull request #69 no repositório da competição). As
+linhas em itálico são
 experimentos, não entregues na imagem. O repositório começou em 10/12. Os
 números são da validação cruzada com 5 folds e 5 seeds, no limiar OOB 0,5 (10
 seeds para o `conv_stack`; as 5 primeiras dão os mesmos 80,35 %), da melhor
@@ -87,7 +98,7 @@ testa nos mesmos 866 testes, então os números dele são um pouco otimistas.
 | 15/12 | #8 | *Caminho 4: um modelo de hazard com gradient boosting pré-treinado nas outras coleções Frenetic (não entregue)* | *78,5 %* | *3,0 pontos* | *59,7 %* | *não rodado* |
 | 19/12 | #9 | *Caminho 8: um modelo de hazard convolucional pré-treinado nas 34 coleções, sozinho ou na média com o ensemble do Caminho 4* | *79,1–80,0 %* | *2 pontos* | *59–60 %* | *não rodado* |
 | 20/12 | #10 | O `conv_hazard`, padrão da imagem na `v1.1.0`: as 5 redes do Caminho 8 sozinhas, em numpy | 79,1 % | 2 pontos | 59,5 % | 78,9 % |
-| *sem merge* | *branch* | O `conv_stack`, padrão da imagem a partir da `v1.2.0`: as redes do `conv_hazard`, com a decisão de passa/falha corrigida no `Initialize` por um `speed_hazard` da campanha (Caminho 9) | **80,35 %** | **2 pontos** | **61,7 %** | **81,1 %** |
+| 20/12 | #11 | O `conv_stack`, padrão da imagem a partir da `v1.2.0`, a submetida: as redes do `conv_hazard`, com a decisão de passa/falha corrigida no `Initialize` por um `speed_hazard` da campanha (Caminho 9) | **80,35 %** | **2 pontos** | **61,7 %** | **81,1 %** |
 
 * **Desde a base:** cerca de +9,7 pontos de decisões certas, a distância
   mediana caiu de 11 para 2 pontos, e quatro vezes mais testes com falha
@@ -113,7 +124,7 @@ Os caminhos do roadmap:
 | 6. Falhas na largada | **Feito e entregue** (PR #6) |
 | 7. Um perfil físico de velocidade | Feito, **não entregue** (PR #5): fica no código, desligado. O modelo de velocidade com gradient boosting que ele tentou igualar foi descartado (ele piorou o modelo do Caminho 4) |
 | 8. Um modelo de hazard convolucional que lê a estrada inteira | **Feito** (PR #9) e **entregue** como `conv_hazard` (PR #10): AUC 0,864, 79,1 % de decisões certas; as redes dele respondem também no `conv_stack` |
-| 9. Um modelo da campanha no `Initialize` | **Feito e entregue** como `conv_stack` (branch `feat/conv-stack`): 80,35 % de decisões certas. Um limiar mais estável, testado antes, não ganha nada (fato 27) |
+| 9. Um modelo da campanha no `Initialize` | **Feito e entregue** como `conv_stack` (PR #11, submetido na `v1.2.0`): 80,35 % de decisões certas. Um limiar mais estável, testado antes, não ganha nada (fato 27) |
 
 ---
 
@@ -205,8 +216,12 @@ estamos perto dos limites que os dados permitem (seção 3).
   * Funciona sem internet e roda como usuário sem privilégios de root.
   * Nunca quebra com uma entrada ruim: sempre responde `-1` ou um índice válido.
   * Funciona mesmo se o `Initialize` nunca for chamado.
-* **O avaliador oficial** roda de ponta a ponta contra a nossa imagem: `name`,
-  `initialize`, `minimize --evaluation`.
+* **O avaliador oficial** roda de ponta a ponta contra a nossa imagem,
+  inclusive a `v1.2.0` publicada: `name`, `initialize`,
+  `minimize --evaluation`.
+* **A submissão:** o pull request #69 no repositório da competição, com a
+  `tool/` como `tools/minimizers/CurveCut/` e a imagem `v1.2.0` (passos na
+  seção *Submitting to the competition* do README).
 * **Nossa ground truth** reproduz exatamente os rótulos do avaliador, nos 866
   testes, nos limiares 0,5 e 0,25 (`make verify-ground-truth`).
 * **Um ambiente de avaliação** com três níveis:
@@ -250,7 +265,7 @@ são um pouco otimistas:
 | `curve_danger` | 72,7 % | 10 pontos | 157 (110) |
 | `speed_hazard` | 75,1 % | 6 pontos | 201 (142) |
 | `conv_hazard` (o avaliador na imagem, 20/12) | 78,9 % | 2 pontos | 274 (195) |
-| **`conv_stack`** (o avaliador na imagem, 20/12) | **81,1 %** | **2 pontos** | 277 (206) |
+| **`conv_stack`** (o avaliador na imagem construída localmente e na `v1.2.0` publicada, 20/12) | **81,1 %** | **2 pontos** | 277 (206) |
 
 Na imagem, o `conv_stack` também responde 62,2 % dos testes com falha a até
 ±10 pontos da estrada e 11,0 % exatamente, com precisão de 74,4 % e recall de
@@ -422,11 +437,15 @@ os resultados em [experiments/README.md](../experiments/README.md).
 
 ### Pendências antes da submissão
 
+Feito em 20/12: a tag `v1.2.0`, pública no ghcr.io; a imagem publicada
+checada offline e com o avaliador oficial (81,1 %, como quando construída
+localmente); o pull request
+[#69](https://github.com/christianbirchler-org/sdc-testing-competition/pull/69)
+aberto no repositório da competição.
+
 | Item | Por que importa | Esforço |
 |---|---|---|
-| Criar a tag `v1.2.0` depois do merge da `feat/conv-stack` (ela publica a imagem com o `conv_stack`; o `tool/README.md` já aponta para ela; a `v1.1.0` não precisa de tag), e a da versão final antes do prazo. A `v1.0.0` e a `v1.0.1` estão públicas no ghcr.io desde 17 dez (passos na seção *Publishing the image* do README) | a submissão aponta para uma imagem pronta | minutos |
-| Baixar a imagem `v1.2.0` publicada e rodá-la uma vez offline (`make docker-check-offline IMAGE=ghcr.io/icar0s/curvecut:v1.2.0`) e pelo avaliador oficial (`make eval-official`) | o avaliador oficial rodou em 20/12 em imagens construídas localmente a partir das branches (`conv_hazard` 78,9 %, `conv_stack` 81,1 %); a publicada deve dar o mesmo | uma hora |
-| O pull request no repositório da competição, em `tools/minimizers/` | o jeito preferido de submeter; dá para atualizá-lo até 15/01, e a última versão é a avaliada ([competition-rules.md](competition-rules.md#the-forum-and-other-submissions)) | uma hora |
+| Só se uma versão posterior for melhor que a `v1.2.0`: criar a tag dela e atualizar o pull request #69 (passo 4 da seção *Submitting to the competition* do README) | a última versão antes de 15/01 é a avaliada ([competition-rules.md](competition-rules.md#the-forum-and-other-submissions)) | uma hora |
 | Atualizar a descrição do PR #2 no GitHub | já foi mergeado, mas a descrição ainda diz que a estratégia sempre responde `-1` (cosmético) | minutos |
 
 ---
@@ -491,14 +510,14 @@ Feito em 14/12 (PRs #6 e #5): o `speed_hazard` como padrão da imagem, o
 Caminho 6, o Caminho 7 (não entregue) e o primeiro passo do Caminho 5. Feito
 em 15/12, como experimentos (PR #8): o Caminho 4 e um diagnóstico do
 Caminho 2; em 17/12 (PR #9): o Caminho 8. Feito em 19/12 (PR #10): o
-Caminho 8 entregue como `conv_hazard`; em 20/12, na branch
-`feat/conv-stack`: o Caminho 9, entregue como `conv_stack` (detalhes
-abaixo). O resto, ordenado pelo ganho esperado em relação ao esforço, com o
+Caminho 8 entregue como `conv_hazard`; em 20/12 (PR #11): o Caminho 9,
+entregue como `conv_stack` (detalhes abaixo), depois com a tag `v1.2.0` e
+submetido (pull request #69 no repositório da competição). O resto, ordenado pelo ganho esperado em relação ao esforço, com o
 que já medimos:
 
 | # | Passo | Evidência até agora | Ganho esperado | Esforço | Risco |
 |---|---|---|---|---|---|
-| 1 | **Fazer o merge, criar a tag `v1.2.0` e submeter** | o `conv_stack` chega aos 80 % (80,35 % em 10 seeds, 81,1 % no avaliador oficial na imagem construída a partir da branch); o time decidiu em 20/12 fechar o escopo nos 80 % | a imagem submetida é a que medimos; o pull request no repositório da competição | uma hora, depois a submissão | baixo |
+| 1 | **Fazer o merge, criar a tag `v1.2.0` e submeter: feito em 20/12** | o `conv_stack` chega aos 80 % (80,35 % em 10 seeds, 81,1 % no avaliador oficial, na imagem construída localmente e na publicada); o time fechou o escopo nos 80 % | o pull request #69 no repositório da competição, com a imagem que medimos | feito | baixo |
 | 2 | **As redes no limiar OOB 0,25** | os organizadores podem usá-lo; lá o `conv_stack` é o `speed_hazard`, porque as redes aprenderam os rótulos de 0,5 | o ganho do Caminho 8 também em 0,25, se ele se mantiver lá | 1–2 dias: rótulos novos, 5 redes, cerca de 90 minutos de treino | médio |
 | 3 | **Caminho 3: um modelo de "onde" dentro da curva que falha** | com o `conv_stack`, cerca de 82 % das falhas encontradas ficam a até ±5 pontos da estrada | mais respostas a até ±5 | 2–3 dias | médio |
 
@@ -830,11 +849,11 @@ pequeno dessa campanha pode corrigir (fato 28).
 | Semana | Foco |
 |---|---|
 | 13 dez | **Feito:** a base (PRs #1–#3); Caminho 1, entregue como `speed_hazard` (PR #4). Diagnósticos para os próximos passos. |
-| 14–20 dez | **Feito:** `speed_hazard` como padrão da imagem; Caminho 6 (largada); Caminho 7 (perfil físico de velocidade, não entregue); primeiro passo do Caminho 5, o limiar (PRs #6 e #5); o Caminho 4 e o diagnóstico do Caminho 2 (experimentos, PR #8); o nome, CurveCut, a imagem no ghcr.io (`v1.0.1`), a licença (GPL-3.0-or-later) e os autores no README (17 dez); o Caminho 8 (experimentos, PR #9, 17 dez); o que os organizadores disseram no fórum; o `conv_hazard`, o Caminho 8 entregue como padrão da imagem (PR #10, 19 dez); o Caminho 9 e o `conv_stack`, padrão da imagem a partir da `v1.2.0` (branch `feat/conv-stack`, 20 dez), que chega aos 80 %; o avaliador oficial nas duas imagens (20 dez). **Próximo:** o merge, a tag `v1.2.0`. |
-| 21–27 dez | **A submissão** (o time fecha o escopo nos 80 %, 20 dez): a tag `v1.2.0`, checar a imagem publicada offline e com o avaliador oficial, o pull request no repositório da competição (`tools/minimizers/`). Depois, o primeiro rascunho do artigo da ferramenta. Se der tempo: as redes no limiar OOB 0,25. |
+| 14–20 dez | **Feito:** `speed_hazard` como padrão da imagem; Caminho 6 (largada); Caminho 7 (perfil físico de velocidade, não entregue); primeiro passo do Caminho 5, o limiar (PRs #6 e #5); o Caminho 4 e o diagnóstico do Caminho 2 (experimentos, PR #8); o nome, CurveCut, a imagem no ghcr.io (`v1.0.1`), a licença (GPL-3.0-or-later) e os autores no README (17 dez); o Caminho 8 (experimentos, PR #9, 17 dez); o que os organizadores disseram no fórum; o `conv_hazard`, o Caminho 8 entregue como padrão da imagem (PR #10, 19 dez); o Caminho 9 e o `conv_stack`, padrão da imagem a partir da `v1.2.0` (PR #11, 20 dez), que chega aos 80 %; o avaliador oficial nas duas imagens (20 dez); a tag `v1.2.0`, a imagem publicada checada offline e com o avaliador oficial, e a submissão, o pull request #69 no repositório da competição (20 dez). **Próximo:** o artigo da ferramenta. |
+| 21–27 dez | O primeiro rascunho do artigo da ferramenta (a submissão foi feita em 20 dez, e o escopo continua fechado nos 80 %). Se der tempo: as redes no limiar OOB 0,25. |
 | 28 dez – 3 jan | O artigo da ferramenta (prazo 20 fev). Só se o escopo for reaberto: as redes em 0,25, depois o Caminho 3. |
 | 4–10 jan | O artigo da ferramenta. Uma última rodada oficial na imagem publicada. |
-| 11–15 jan | Se algo mudou: uma tag nova e o pull request atualizado (a última versão antes do prazo é a avaliada). |
+| 11–15 jan | Se algo mudou: uma tag nova e o pull request #69 atualizado (a última versão antes do prazo é a avaliada). |
 
 Depois da submissão, os mesmos números e lições alimentam o artigo da
 ferramenta (20 fev).
