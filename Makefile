@@ -32,7 +32,7 @@ RUN       := $(UV) run
 IMAGE     ?= curvecut:latest
 CONTAINER ?= curvecut
 PORT      ?= 50051
-STRATEGY  ?= speed_hazard
+STRATEGY  ?= conv_hazard
 TARGET    ?= localhost:$(PORT)
 ARGS      ?=
 

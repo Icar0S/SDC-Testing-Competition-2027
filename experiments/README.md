@@ -1058,8 +1058,10 @@ uv run --with scikit-learn python experiments/path2_margins.py   # about 20 minu
 
 ## Path 8: a convolutional hazard model, trained on Path 4's roads
 
-Script: [`path8_sequence_model.py`](path8_sequence_model.py). Outcome: not
-shipped yet. A small 1D convolutional network, trained on Path 4's roads and
+Script: [`path8_sequence_model.py`](path8_sequence_model.py). Outcome:
+**shipped on 19 Dec as `conv_hazard`**, the image's default (the 5 networks
+of Result 3 alone: 79.1 % right decisions, median distance 2 points; see
+"Shipped" below). A small 1D convolutional network, trained on Path 4's roads and
 never on ours, ranks our roads better than every boosted model: AUC 0.864
 against 0.840, the ranking that 80 % right decisions needs (fact 21). The
 right decisions follow it to **79.1–80.0 %** with the shipped threshold rule
@@ -1212,31 +1214,76 @@ held-out groups are the same Frenetic roads as before.
   against 35 %), and the rules correct for it from 693 training roads.
 * So, on new roads of this kind, expect **about 79–80 %**, not a sure 80 %.
 
-### Can it ship?
+### Result 4: which road point to answer
 
-* **No PyTorch at prediction time.** The network is about 30 lines of numpy
-  (`--part numpy-check`): on our 866 roads its logits equal PyTorch's within
-  6e-6. 5 networks are 625,000 numbers, 2.5 MB in float32.
-* **Answer time:** about 25–30 ms per road for 5 networks, in this first
-  numpy version, on top of the inputs. The matrix products take about 1.2 ms
-  per network; the rest is GELU and copies of shifted arrays, which can be
-  cut. `mixed` adds about 85 ms (Path 4); `speed_hazard` takes 1.3–1.8 ms.
-  The 5 AmbieGen networks alone rank as well as 10 networks with `mixed`,
-  without `mixed`'s 85 ms and with half the networks.
-* **Team decisions:** the same as Path 4's model (what the rules allow for
-  models trained on other data; which roads: here all 34 collections help the
-  network, if it knows the generator), plus the answer time.
+The organizers' forum answer of 30 Nov 2026
+([competition-rules.md](../docs/competition-rules.md#the-forum-and-other-submissions))
+suggests a score "something like" `1/|i_oob - î|`, or perhaps a distance in
+metres: the closer, the better, and much better when exact. The median we
+answer minimizes the expected distance; for a score like `1 / (1 + |error|)`
+another point can be better. `--part answers` compares it, on the 5 AmbieGen
+networks, with the likeliest point and with the point of the best expected
+`1 / (1 + |error| / c)` (`best@c`), first on the 4,674 failing Frenetic roads
+(each scored by the network that did not learn from it), then on the
+failures our roads' threshold finds (`calibrated`, 5 seeds):
+
+| Answer | Frenetic: exact | within 1 | `1/(1+e)` | Ours: exact | within 1 | `1/(1+e)` |
+|---|---|---|---|---|---|---|
+| median (shipped) | **17.4 %** | 45.6 % | **0.438** | 14.3 % | **42.7 %** | 0.406 |
+| likeliest | 16.9 % | 44.2 % | 0.430 | **15.4 %** | 42.2 % | 0.410 |
+| `best@1` | 17.1 % | 45.3 % | 0.435 | 15.3 % | 42.2 % | **0.410** |
+| `best@2` | 17.1 % | 45.7 % | 0.436 | 15.3 % | 41.6 % | 0.408 |
+| `best@5` | 17.2 % | **46.2 %** | **0.438** | 14.3 % | 40.6 % | 0.400 |
+
+* **The rule hardly matters.** The median distance is 2 points for every
+  rule, and the scores move by less than 0.01. On the Frenetic roads, which
+  choose, the median has the most exact hits and the best `1/(1+e)` (tied
+  with `best@5`); on ours `best@1` scores 0.004 more.
+* **The median stays:** it is the best answer for a distance in metres, the
+  other reading the organizers gave, and as good as any for `1/(1+e)`.
+
+### Shipped: `conv_hazard`
+
+* **What ships:** the 5 AmbieGen networks alone, with the `calibrated`
+  threshold rule. The blend weight that the Frenetic roads choose (0.9) adds
+  nothing on our roads (79.12 % against 79.15 %); 0.8 was better only on our
+  roads, so choosing it would be choosing on them. Without `mixed`, the image
+  needs no trees and answers in a third of the time. `tuned` gives 79.45 %
+  here, but the rule was chosen in Path 5, before these networks.
+* **The model file:** `--part export` writes
+  `tool/src/sdc_minimizer/models/conv_hazard.npz` (2.4 MB): the networks'
+  weights in float32; the speed model of `--part inputs`, refitted exactly
+  (the same 2,000 roads of the other collections); and the built-in
+  threshold, 0.279: the `calibrated` rule on all 866 of our roads, what
+  `Initialize` chooses on them, for when `Initialize` never runs. Then it reads
+  the file back through the tool: on our 866 roads the tool's inputs equal the
+  training inputs within 4.4e-8 (relative), its logits PyTorch's within
+  3.3e-6, and `Initialize` on all of them chooses 0.2791 again.
+* **No PyTorch at prediction time:** `conv_net.py` runs the 5 networks
+  stacked, in float32, with the inputs' scaling folded into the first layer
+  and each convolution as a sum of 5 shifted matrix products: 6 to 10 ms per
+  197-point road (the first numpy version took 25 to 30 ms), about a third of
+  it in GELU. Tried and dropped: the tanh approximation of GELU (faster, but
+  the logits move by 2.4e-3) and a lookup table for it (not faster).
+* **The tool's own harness gives the same answers:** `make eval-local
+  STRATEGY=conv_hazard` makes 79.0 % with seed 42, 196 failures found, median
+  distance 2 points, the numbers of `--part evaluate` for `net ambiegen`. The
+  official flow (`--split none`): 78.9 %, against `speed_hazard`'s 75.1 %.
+  `Initialize` takes about 13 s on 866 roads (`speed_hazard`: 5 s), an answer
+  about 11 ms (`speed_hazard`: about 1 ms).
+* **Without `Initialize`:** the built-in threshold makes 78.9 % on our roads
+  (chosen on them). One chosen the same way on the Frenetic roads (0.53)
+  would make 78.1 %: on our roads the networks' P(fail) is too low (0.23 on
+  average, against 34.5 % failing).
 
 ### Decision
 
-Not shipped yet. The candidate is now Path 8's 5 networks trained on all 34
-collections (`net ambiegen`), alone or averaged with `mixed`: AUC 0.864–0.865,
-about 79–80 % right decisions, 2 points median distance, in every seed better
-than Path 4's best. Before shipping: the team decisions above, a faster numpy
-forward pass with tests, and one choice of blend and threshold rule, made
-once. To pass 80 % in every seed, the ranking has to improve further (the best
-possible threshold gives 80.5–80.7 % now) or the threshold has to become more
-stable.
+Shipped on 19 Dec as the image's default, `conv_hazard` (`v1.1.0`), after the
+team decided to use a model pre-trained on other SensoDat collections (see
+[competition-rules.md](../docs/competition-rules.md#the-forum-and-other-submissions)).
+Still open: a sure 80 % (the threshold, Result 3); the networks at other OOB
+thresholds (there `conv_hazard` is `speed_hazard`); and the generator column
+for roads of other generators (0, "Frenetic", now).
 
 ### Reproduce
 
@@ -1252,6 +1299,8 @@ uv run python experiments/path8_sequence_model.py --part inputs-ambiegen       #
 uv run --with torch python experiments/path8_sequence_model.py --part train --ambiegen --tag ambiegen   # 80 minutes
 uv run python experiments/path8_sequence_model.py --part blend --tag ambiegen
 uv run python experiments/path8_sequence_model.py --part evaluate --tags ",+g1,ambiegen" --blends 0.8,0.9,0.5
+uv run python experiments/path8_sequence_model.py --part answers --tag ambiegen   # Result 4
+uv run python experiments/path8_sequence_model.py --part export --tag ambiegen    # the image's model file
 # The settings of Result 1, one network each:
 uv run --with torch python experiments/path8_sequence_model.py --part train --folds 0 --tag probe_reg \
   --net dropout=0.2,weight_decay=0.001

@@ -10,8 +10,8 @@ so the test can be cut there.
 ## Pre-built image
 
 ```bash
-docker pull ghcr.io/icar0s/curvecut:v1.0.1
-docker run --rm --net=host ghcr.io/icar0s/curvecut:v1.0.1   # serves gRPC on port 50051
+docker pull ghcr.io/icar0s/curvecut:v1.1.0
+docker run --rm --net=host ghcr.io/icar0s/curvecut:v1.1.0   # serves gRPC on port 50051
 ```
 
 Each version is published once, from the git tag of the same name. `latest`
@@ -47,7 +47,7 @@ All settings have defaults; override them with `docker run -e NAME=value`.
 
 | Variable            | Default         | Meaning                                                |
 |---------------------|-----------------|--------------------------------------------------------|
-| `SDC_STRATEGY`      | `speed_hazard`  | Prediction strategy (`never_fails`, `random_point`, `max_curvature`, `curve_danger`, `speed_hazard`) |
+| `SDC_STRATEGY`      | `conv_hazard`   | Prediction strategy (`never_fails`, `random_point`, `max_curvature`, `curve_danger`, `speed_hazard`, `conv_hazard`) |
 | `SDC_PORT`          | `50051`         | gRPC port                                              |
 | `SDC_OOB_THRESHOLD` | `0.5`           | OOB threshold used to label `Initialize` data          |
 | `SDC_SEED`          | unset           | Seed for random strategies                             |
@@ -61,16 +61,32 @@ All settings have defaults; override them with `docker run -e NAME=value`.
   the error and answers `ok=false` without crashing.
 * **`Minimize`** works with or without `Initialize`. It always answers a valid
   index in `[-1, n-1]`, echoes the `testId`, and answers `-1` on any error.
-* **Current strategy (`speed_hazard`):** a hazard model over the road points.
-  Every point is described by its curve (sharpness, entry and exit, S-bends,
-  the straight before it) and by the car's predicted speed there.
-  `Initialize` fits a speed model on the recorded trajectories, then a
-  logistic model of the probability that the car leaves its lane at each
-  point, given that it has not left it before. `Minimize` answers `-1` when
-  the test is more likely to pass than to fail (by a calibration of the
-  probabilities on the `Initialize` tests), and otherwise the median of the
-  predicted first exit point. Without `Initialize`, it uses a hazard
-  model fitted offline on SensoDat, without the speed inputs.
+* **Current strategy (`conv_hazard`):** a hazard model over the road points:
+  the probability that the car leaves its lane at each point, given that it
+  has not left it before. Every point is described by its curve (sharpness,
+  entry and exit, S-bends, the straight before it), the curvature around it
+  and the car's predicted speed there. Five small 1D convolutional networks,
+  which read about 62 points behind and ahead of each point, turn these
+  inputs into the probability; their outputs are averaged. `Minimize` answers
+  `-1` when the probability that the test fails is below a threshold, and
+  otherwise the median of the predicted first exit point.
+* **The model is in the image** (`src/sdc_minimizer/models/conv_hazard.npz`,
+  2.4 MB): the networks' weights and the speed model their inputs need. The
+  networks run in numpy, on the CPU, in about 11 ms per road. They were
+  trained once, before the submission, on 30,628 roads of 34 SensoDat
+  collections other than `campaign_11_frenetic` (Frenetic, FreneticV and
+  AmbieGen roads, all run with risk factor 1.5 and 120 km/h), and never on
+  `campaign_11_frenetic`. The training code is in the parent repository
+  (`experiments/path8_sequence_model.py`).
+* **`Initialize` only chooses the threshold**, by a calibration of the
+  probabilities on the streamed tests (where they fail half of the time).
+  With fewer than 10 failing or 10 passing tests, and without `Initialize`,
+  a built-in threshold answers. It was chosen the same way on the 866 tests
+  of `campaign_11_frenetic`.
+* **Other OOB thresholds:** the networks learned the labels at 0.5. With
+  `SDC_OOB_THRESHOLD` set to another value, the tool uses `speed_hazard`,
+  which learns everything from the `Initialize` tests: a speed model of the
+  recorded trajectories, then a logistic hazard model.
 * **The road start:** where a road runs back over its own start, the
   evaluator's lane polygon (a one-sided buffer of the centre line) can leave
   out the start of the lane, so the car starts out of bounds. The tool checks
@@ -80,7 +96,7 @@ All settings have defaults; override them with `docker run -e NAME=value`.
 
 The image is based on `python:3.12.16-slim-trixie`, pinned by digest, and
 installs hash-pinned dependencies (`requirements.lock`). It runs as a non-root
-user and uses no GPU.
+user and uses no GPU and no machine-learning framework: numpy only.
 
 ## Source and license
 

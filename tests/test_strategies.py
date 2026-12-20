@@ -49,6 +49,7 @@ def test_registry_keys_match_class_names_and_have_descriptions():
         "max_curvature",
         "curve_danger",
         "speed_hazard",
+        "conv_hazard",
     }
     for name, cls in STRATEGIES.items():
         assert cls.name == name

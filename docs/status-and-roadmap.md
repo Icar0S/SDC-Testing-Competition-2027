@@ -3,12 +3,12 @@
 *Em português: [status-and-roadmap.pt-BR.md](status-and-roadmap.pt-BR.md). Both
 versions say the same thing; update them together.*
 
-*Last updated: 2026-12-17, with Path 8, a convolutional hazard model, on the
-branch `feat/sequence-model` (experiments only, nothing shipped), and the
-tool's name, CurveCut, its image on ghcr.io (`v1.0.1`), its licence, GPL-3.0,
-and its authors (open items, section 2). The rest is as of 2026-12-15, with
-everything on `main` after PR #8, which brought Path 4 and a probe of
-Path 2. Unless stated otherwise, numbers are on SensoDat
+*Last updated: 2026-12-19, with `conv_hazard`, Path 8's networks shipped as
+the image's default on the branch `feat/ship-networks` (`v1.1.0` once merged
+and tagged), and what the organizers said in the competition's forum (section
+1). Path 8's experiments are on `main` since PR #9; the tool's name, CurveCut,
+its image on ghcr.io (`v1.0.1`), its licence, GPL-3.0, and its authors since
+17 Dec. Unless stated otherwise, numbers are on SensoDat
 `campaign_11_frenetic` with the default OOB threshold 0.5.*
 
 This page answers three questions: what we are building, where we stand, and
@@ -16,83 +16,76 @@ which next steps can bring us closest to the best possible tool.
 
 ## In short
 
-* **Now:** `speed_hazard` makes **73.4 %** right pass/fail decisions (always
-  `-1`: 65.5 %). On the failures it finds, its answer is a median of **6.6
-  road points** from the true one. It is the Docker image's default.
-* **Done on 14 Dec (PRs #6 and #5, now on `main`):**
-  * the image default (it was `max_curvature`, 43.1 %), and Path 6, the road
-    start: +0.85 points of right decisions;
-  * Path 7, a physics speed profile in the speed model: the speed model is now
-    as accurate as gradient boosting, and the AUC goes up in every seed, but
-    the right decisions do not. Not shipped; the code stays, off by default;
-  * the first step of Path 5, the pass/fail threshold: `speed_hazard` now
-    predicts a failure where its training roads fail half of the time (a
-    calibration), instead of tuning the threshold for the most right
-    decisions on them. +0.53 points of right decisions at OOB threshold 0.5,
-    +0.32 at 0.25, better in 4 of 5 seeds each. The official evaluator, which
-    scores the training roads, gives 75.1 % instead of 75.4 %.
-* **The gap is still the pass/fail decision.** Of the 230 wrong decisions per
-  866 tests, 163 are failures we miss. A third of those look safe to the model
-  (P(fail) below 0.25).
-* **New on 15 Dec, Path 4 (experiments, not shipped):** SensoDat has 34 more
-  collections run with the competition's settings, 30,662 tests, none of them
-  one of our roads. `speed_hazard`'s logistic model cannot use them; gradient
-  boosting can. A gradient boosting hazard model trained beforehand on the
-  18,168 roads of the Frenetic collections, never on ours, makes **78.5 %**
-  right decisions (+5.1 points, better in all 5 seeds), AUC 0.84, with a median
-  distance of **3.0** points and 60 % of the failing tests answered within ±10.
-* **New on 17 Dec, Path 8 (experiments, not shipped):** a small convolutional
-  network that reads the whole road, with the same per-point inputs and the
-  same hazard likelihood, trained on Path 4's roads (all 34 collections, each
-  road flagged with its generator) and never on ours. It ranks our roads with
-  **AUC 0.864**, against 0.840 for the best boosted model. Averaged with Path
-  4's ensemble it makes **79.1–80.0 %** right decisions with the shipped
-  threshold rule, depending on the blend weight (better than Path 4's best in
-  every seed; 78.9–79.8 % with the other two rules), with a median distance of
-  **2** points.
+* **Now:** `conv_hazard` makes **79.1 %** right pass/fail decisions (always
+  `-1`: 65.5 %; `speed_hazard`, the image's default until `v1.0.1`: 73.4 %).
+  On the failures it finds, its answer is a median of **2 road points** from
+  the true one. It is the Docker image's default from `v1.1.0` on.
+* **New on 19 Dec, `conv_hazard` (Path 8 shipped):** five small
+  convolutional networks, pre-trained on 30,628 roads of 34 other SensoDat
+  collections and never on ours, run in numpy in the image (2.4 MB of
+  weights, no machine-learning framework). `Initialize` only chooses their
+  pass/fail threshold; without it, a built-in one answers. The tool gives the
+  experiment's answers (79.0 % with seed 42), and 78.9 % in the official flow
+  (`speed_hazard`: 75.1 %). The cost is time: about 11 ms per answer instead
+  of 1–2 ms, and 13 s for `Initialize` instead of 5–6 s.
+* **The team decided on 19 Dec** to ship a model trained on other SensoDat
+  collections. Neither `2027.md` nor the forum forbids or allows it, and the
+  one other 2027 submission so far, IM4SDC, ships a network pre-trained on
+  SensoDat roads too
+  ([competition-rules.md](competition-rules.md#the-forum-and-other-submissions)).
+* **What the organizers said** (forum, 30 Nov): the scoring will be
+  announced; the closer to the true point, the better, "something like"
+  `1/|i_oob - î|`, or a distance in metres. How a `-1` counts is not said.
+  For such a score, the median point we answer is as good as the
+  alternatives we tried (fact 25).
+* **The gap is still the pass/fail decision.** With seed 42, 182 of 866
+  decisions are wrong: 103 failures we miss and 79 false alarms.
 * **80 % is in reach, not yet sure.** With 35 % failing tests, 80 % right
-  decisions needs an AUC of about 0.865, and Path 8 has 0.864–0.865. But the
-  threshold, chosen on 693 training roads, now costs 0.4 to 1.6 points: even
-  the best threshold chosen on all test roads at once gives Path 8 only
-  80.3–80.7 %. A sure 80 % in every seed needs a steadier threshold or a still
-  better ranking. A probe of Path 2 (the car's margin to the lane edge) did
-  not add to Path 4's best model.
+  decisions needs an AUC of about 0.865, and the networks have 0.864. But the
+  threshold, chosen on 693 training roads, costs 0.4 to 1.6 points: even the
+  best threshold chosen on all test roads at once gives Path 8 only
+  80.3–80.7 %. Averaged with Path 4's ensemble, the networks made 79.1–80.0 %,
+  depending on a blend weight that the other collections could not choose;
+  `conv_hazard` ships them alone.
 * **Best next steps, in order** (details in [section 4](#4-next-steps)):
-  1. ship a pre-trained model, now Path 8's networks (alone, or averaged with
-     Path 4's ensemble): team decisions first (what the rules allow, which
-     roads, how much answer time; the licence is settled), then a fast numpy
-     forward pass, so the image needs no PyTorch;
+  1. merge, tag `v1.1.0` and run the official evaluator on the image;
   2. toward a sure 80 %: a steadier threshold, or a still better ranking;
-  3. the rest of Path 5 before the freeze: the built-in model and threshold.
+  3. `conv_hazard` at OOB threshold 0.25: networks trained on those labels
+     (now `speed_hazard` answers there).
 * **Settled:** Path 2 (drift extremes) stops after its probe. The gradient
-  boosting speed model of Path 7 made Path 4's model worse.
+  boosting speed model of Path 7 made Path 4's model worse. Path 4's trees,
+  averaged into the networks at the weight the other collections choose, add
+  nothing.
 
 ## Our progress so far
 
-All of this but the last row is on `main` (PRs #1 to #8); the last two rows
-are experiments, not shipped in the image (the last is on a branch). The repository started on 10 Dec.
-The numbers are 5-fold cross-validation over 5 seeds at OOB threshold 0.5, for
-the best strategy of each stage (`curve_danger` in the base, `speed_hazard`
-after it). The official evaluator trains and tests on the same 866 tests, so
-its numbers are slightly optimistic.
+All of this but the last row is on `main` (PRs #1 to #9); the last row is on
+the branch `feat/ship-networks`. Rows in italics are experiments, not shipped
+in the image. The repository started on 10 Dec. The numbers are 5-fold
+cross-validation over 5 seeds at OOB threshold 0.5, for the best strategy of
+each stage (`curve_danger` in the base, then `speed_hazard`, then
+`conv_hazard`). The official evaluator trains and tests on the same 866
+tests, so its numbers are slightly optimistic.
 
 | Merged | PR | What it brought | Right decisions | Median distance | Failing tests within ±10 | Official evaluator |
 |---|---|---|---|---|---|---|
 | 13 Dec | #1–#3 | The base: the gRPC server in Docker, the exact ground truth, the local and official evaluation, CI, and `curve_danger` | 70.7 % | 11 points | 15.5 % | 72.2 % |
 | 13 Dec | #4 | Path 1: `speed_hazard`, with the car's predicted speed | 72.1 % | 7 points | 28.2 % | 74.2 % |
 | 14 Dec | #6 | `speed_hazard` as the image default; the probes and this roadmap; Path 6, the road start | 72.9 % | 6.8 points | 32.6 % | 75.4 % |
-| 14 Dec | #5 | Path 5's first step: the calibrated threshold; Path 7, the physics profile (not shipped) | **73.4 %** | **6.6 points** | 32.3 % | 75.1 % |
-| 15 Dec | #8 | *Path 4: a gradient boosting hazard model pre-trained on the other Frenetic collections (candidate, not shipped)* | *78.5 %* | *3.0 points* | *59.7 %* | *not run* |
-| *not merged* | *branch* | *Path 8: a convolutional hazard model pre-trained on all 34 collections, averaged with Path 4's ensemble (candidate, not shipped)* | *79.1–80.0 %* | *2 points* | *59–60 %* | *not run* |
+| 14 Dec | #5 | Path 5's first step: the calibrated threshold; Path 7, the physics profile (not shipped) | 73.4 % | 6.6 points | 32.3 % | 75.1 % |
+| 15 Dec | #8 | *Path 4: a gradient boosting hazard model pre-trained on the other Frenetic collections (not shipped)* | *78.5 %* | *3.0 points* | *59.7 %* | *not run* |
+| 19 Dec | #9 | *Path 8: a convolutional hazard model pre-trained on all 34 collections, alone or averaged with Path 4's ensemble* | *79.1–80.0 %* | *2 points* | *59–60 %* | *not run* |
+| *not merged* | *branch* | `conv_hazard`, the image's default: Path 8's 5 networks alone, in numpy | **79.1 %** | **2 points** | 59.5 % | 78.9 % in its flow (`--split none`); the evaluator itself not run yet |
 
-* **Since the base:** +2.8 points of right decisions, the median distance down
-  from 11 to 6.6 points, and the failing tests answered within ±10 points
-  doubled (15.5 % → 32.3 %). Path 4's candidate would add 5.1 more points, Path 8's 5.7 to 6.6.
-* **Until PR #6, the image answered with `max_curvature`** (43.1 % right
-  decisions, below always `-1`). Since then it answers with `speed_hazard`.
-* **Target for 15 Jan:** 75 % right decisions (section 3). The candidates of
-  Paths 4 and 8 pass it once shipped; our stretch goal, 80 %, is within Path
-  8's range, but not in every seed.
+* **Since the base:** +8.4 points of right decisions, the median distance down
+  from 11 to 2 points, and almost four times as many failing tests answered
+  within ±10 points (15.5 % → 59.5 %).
+* **The image's strategy:** `max_curvature` until PR #6 (43.1 % right
+  decisions, below always `-1`), then `speed_hazard` until `v1.0.1`, and
+  `conv_hazard` from `v1.1.0` on.
+* **Target for 15 Jan:** 75 % right decisions (section 3), passed by
+  `conv_hazard` in every seed. Our stretch goal, 80 %, is not yet reached in
+  every seed (79.0–79.6 %).
 
 The paths of the roadmap:
 
@@ -101,11 +94,11 @@ The paths of the roadmap:
 | 1. Better per-point inputs (the car's speed) | **Done and shipped** (PR #4) |
 | 2. Extremes of the lateral drift | Probed with Path 4's roads: **stopped** (no gain on top of Path 4's best model) |
 | 3. A model of "where" inside the failing curve | Open, if time allows |
-| 4. More training data | **Done** (PR #8, in `experiments/`): a pre-trained gradient boosting hazard model, +5.1 points. **Not shipped yet:** team decisions first |
-| 5. Robustness and stability | First step, the threshold: **done and shipped** (PR #5). The built-in model remains; bagging only if `speed_hazard` stays |
+| 4. More training data | **Done** (PR #8, in `experiments/`): a pre-trained gradient boosting hazard model, +5.1 points. Its roads now train Path 8's networks, which shipped |
+| 5. Robustness and stability | First step, the threshold: **done and shipped** (PR #5). The built-in model: **done** with `conv_hazard` (networks, speed model and threshold built in). Open: the networks at OOB threshold 0.25 |
 | 6. Failures at the road start | **Done and shipped** (PR #6) |
 | 7. A physics speed profile | Done, **not shipped** (PR #5): it stays in the code, off. The gradient boosting speed model it tried to match is dropped (it made Path 4's model worse) |
-| 8. A convolutional hazard model that reads the whole road | **Done** (branch `feat/sequence-model`): AUC 0.864, 79.1–80.0 % right decisions with Path 4's ensemble. **Not shipped yet:** team decisions first |
+| 8. A convolutional hazard model that reads the whole road | **Done** (PR #9) and **shipped** as `conv_hazard` (branch `feat/ship-networks`): AUC 0.864, 79.1 % right decisions |
 
 ---
 
@@ -141,10 +134,15 @@ running fewer tests. In the words of
 | Accuracy | how well the answer matches where the car really leaves the lane |
 
 No formula, no weighting and no tolerance are published. The official evaluator
-prints the observed and estimated index of every test.
+prints the observed and estimated index of every test. In the forum, the
+organizers said on 30 Nov that a scoring mechanism will come, that the closer
+to the true point the better ("something like" `1/|i_oob - î|`, or a distance
+in metres), and that they keep it undisclosed to avoid bias
+([competition-rules.md](competition-rules.md#the-forum-and-other-submissions)).
 
 **Our reading (team decision, see [competition-rules.md](competition-rules.md)):**
-the upstream repository is our only source, and we do not ask the organizers.
+the upstream repository and the organizers' forum answers are our only
+sources, and we do not ask the organizers.
 Without a stated tolerance, **the closer the answer to the true point, the
 better**. So we judge accuracy in two steps:
 
@@ -179,9 +177,9 @@ the data allows (section 3).
 
 | Criterion | Now | Verdict |
 |---|---|---|
-| Time to initialize | `speed_hazard`: about 6 s to receive and fit 866 tests (official evaluator run) | **Fine.** Not where the competition is decided now. Keep it under about 10 s. |
-| Time to minimize | `speed_hazard`: 1.3 to 1.8 ms per road in the tool, depending on the day (`curve_danger`: 0.4 to 0.7 ms); Path 6 added 0.3 ms. 7 to 8 ms with the evaluator, MongoDB and Docker. | **Fine.** Above our 1 ms aim, but the evaluator's own round trip dominates. |
-| Accuracy | `speed_hazard`: **73.4 %** right pass/fail decisions over 5 seeds (65.5 % for always `-1`, 71.5 % for `curve_danger`); **6.6 road points** median distance on the failures found (9.8 for `curve_danger`) | **This is still the work.** Paths 1 and 6 cut the distance to our target; pass/fail decisions are the gap now. |
+| Time to initialize | `conv_hazard`: about 13 s to fit 866 tests in one process; it runs the networks on every road to choose the threshold (`speed_hazard`: 5–6 s) | **Acceptable.** Above our 10 s aim; it could run the networks on fewer roads if needed. |
+| Time to minimize | `conv_hazard`: about 11 ms per road in the tool, most of it the 5 networks (`speed_hazard`: 1.3 to 1.8 ms). With the evaluator, MongoDB and Docker, `speed_hazard` took 7 to 8 ms; `conv_hazard` is not measured there yet. | **The price of the accuracy.** No weight of time against accuracy is published. |
+| Accuracy | `conv_hazard`: **79.1 %** right pass/fail decisions over 5 seeds (65.5 % for always `-1`, 73.4 % for `speed_hazard`); **2 road points** median distance on the failures found (6.6 for `speed_hazard`) | **Above our 75 % target.** The stretch goal of 80 % now depends on the threshold (fact 24). |
 
 ### What is built
 
@@ -200,7 +198,7 @@ the data allows (section 3).
   * `make eval-official`: the real evaluator.
 * **CI on GitHub Actions** runs lint, tests, stub and lock freshness, the
   offline Docker check, and a weekly check against upstream.
-* **Five strategies**, selected with `SDC_STRATEGY` (table below).
+* **Six strategies**, selected with `SDC_STRATEGY` (table below).
 * **Experiments** (`experiments/`) that can be rerun, with their results in
   [experiments/README.md](../experiments/README.md).
 
@@ -215,11 +213,14 @@ them failing:
 | `random_point` | random index | 34.5 % | 61 points | 866 (299) | 0.2 % |
 | `max_curvature` | sharpest turn, if sharp enough | 43.1 % | 21 points | 718 (262) | 13.3 % |
 | `curve_danger` | per-point hazard model on curve shape, after a road-start check | 71.6 % | 10 points | 159 (106) | 60.0 % |
-| **`speed_hazard`** | `curve_danger` + curvature dynamics + the car's predicted speed into each curve + roads that pass just behind their start; a calibrated threshold | **74.0 %** | **7 points** | 194 (134) | 59.8 % |
+| `speed_hazard` | `curve_danger` + curvature dynamics + the car's predicted speed into each curve + roads that pass just behind their start; a calibrated threshold | 74.0 % | 7 points | 194 (134) | 59.8 % |
+| **`conv_hazard`** | five convolutional networks pre-trained on other SensoDat collections, on `speed_hazard`'s inputs and the road context; `Initialize` only chooses the threshold | **79.0 %** | **2 points** | 275 (196) | 59.6 % |
 
-These are seed 42. Over 5 seeds, `speed_hazard` makes 73.4 % right decisions
-against 71.5 % for `curve_danger`, and its median distance is 6 to 7 points in
-every seed. Seed 42 is a little above the mean (74.0 % against 73.4 %).
+These are seed 42. Over 5 seeds, `conv_hazard` makes 79.1 % right decisions
+(79.0–79.6 % per seed), `speed_hazard` 73.4 % and `curve_danger` 71.5 %; their
+median distances are 2, 6 to 7 and 9 to 10 points in every seed. Seed 42 is
+about the mean for `conv_hazard`, a little above it for `speed_hazard`
+(74.0 % against 73.4 %).
 
 The official evaluator trains and tests on the same 866 tests, so its numbers
 are slightly optimistic:
@@ -227,7 +228,8 @@ are slightly optimistic:
 | Official evaluator | Right decisions | Median distance | Failures predicted (real) |
 |---|---|---|---|
 | `curve_danger` | 72.7 % | 10 points | 157 (110) |
-| `speed_hazard` | **75.1 %** | **6 points** | 201 (142) |
+| `speed_hazard` | 75.1 % | 6 points | 201 (142) |
+| `conv_hazard` (its flow in one process, `--split none`; the evaluator itself not run yet) | **78.9 %** | **2 points** | 274 (195) |
 
 With the tuned threshold, before Path 5, `speed_hazard` made 75.4 % here; the
 tuned threshold is the best possible on the roads it was tuned on. Before
@@ -269,8 +271,25 @@ Path 6 they made 72.2 % and 74.2 %.
 5. Everything else is `curve_danger`. Without `Initialize`, it *is*
    `curve_danger` with the built-in model, tuned threshold included.
 
-> **The image default** since 14 December (`SDC_STRATEGY=speed_hazard` in
-> `tool/Dockerfile`).
+**What `conv_hazard` changes** (Path 8, see
+[experiments/README.md](../experiments/README.md#path-8-a-convolutional-hazard-model-trained-on-path-4s-roads)):
+1. Its hazard model is trained before the submission, on 30,628 roads of 34
+   other SensoDat collections, never on ours: five 1D convolutional networks
+   (5 residual blocks of dilated convolutions each, about 62 points each
+   way), averaged in logit.
+2. Their inputs at every point: `speed_hazard`'s, from a speed model fitted
+   once on 2,000 of those roads; the speed model's road context (18 columns);
+   the signed curvature; and a generator column, 0 ("Frenetic") for every
+   road the tool is asked about.
+3. `Initialize` only chooses the threshold, by `speed_hazard`'s calibration.
+   Without it, or with fewer than 10 failing or 10 passing roads, a built-in
+   threshold answers: 0.279, the calibration on our 866 roads, where the
+   networks' P(fail) is too low (fact 26).
+4. The road-start check and the median answer are `speed_hazard`'s. At an
+   OOB threshold other than 0.5, `conv_hazard` is `speed_hazard`.
+
+> **The image default:** `conv_hazard` from `v1.1.0` (`SDC_STRATEGY=conv_hazard`
+> in `tool/Dockerfile`); `speed_hazard` from 14 Dec to `v1.0.1`.
 
 ### What the data has taught us
 
@@ -300,6 +319,8 @@ Path 6 they made 72.2 % and 74.2 %.
 | 22 | **The car's smallest margin to the lane edge is learnable** from 18,000 roads (R² 0.73), and it ranks failures almost as well as `speed_hazard` (AUC 0.757). But it adds only +0.002 AUC to one boosted model, and makes the best ensemble worse. | Path 2 probe |
 | 23 | **A network that reads the whole road ranks better than boosting on the same inputs.** On held-out Frenetic roads: AUC 0.893 against 0.862, in every group; on ours: 0.861 against 0.840. The hand-made curve inputs still help it (0.884 without them, on held-out roads), and the AmbieGen roads help it when it knows the generator (0.897 out of group; 0.864 on ours), although they cost boosting a little (fact 20). | Path 8 |
 | 24 | **With AUC 0.865, the threshold becomes the limit.** The best possible single threshold gives Path 8 80.3–80.7 %; the rules, from 693 training roads, give 0.4 to 1.6 points less, and two blend weights that tie on Frenetic roads differ by 0.9 points on ours. A fixed 0.5 gives only 77.7–78.5 %: the networks learn on roads that fail less often than ours (26 % against 35 %). | Path 8 |
+| 25 | **For a score like the one the organizers suggest, the answer rule hardly matters.** The median, the likeliest point and the point of the best expected score 1 / (1 + distance) move that score by less than 0.01, on held-out Frenetic roads and on ours, and the median distance is 2 points for all of them. The median is also the best answer for a distance in metres. | Path 8 (`--part answers`) |
+| 26 | **The networks' P(fail) is too low on our roads:** 0.23 on average, against 34.5 % failing; on the Frenetic roads it is honest (0.261 against 25.7 %). So the built-in threshold is 0.28, chosen on our roads; one chosen the same way on the Frenetic roads (0.53) would make 0.8 points fewer right decisions without `Initialize`. | Path 8 (`--part export`) |
 
 The probes are in
 [`experiments/next_steps_probes.py`](../experiments/next_steps_probes.py), with
@@ -318,15 +339,16 @@ their results in [experiments/README.md](../experiments/README.md).
 * It lives in MongoDB (`make sensodat-up`) and in a 4 MB local cache file used
   by every evaluation command.
 
-#### Automated checks: 160 unit tests (`make test`, about 15 s)
+#### Automated checks: 185 unit tests (`make test`, about 15 s)
 
 | File | Tests | What it protects |
 |---|---|---|
 | `test_geometry.py` | 8 | the lane is on the right; OOB fraction and threshold (strictly greater than); nearest-point ties; curvature sign and value |
 | `test_ground_truth.py` | 10 | the label rules: in-lane car passes, known exit point, left and right exits, first OOB only, the road-start case, gradual drift at 0.5 and 0.25, valid labels on SensoDat |
-| `test_server.py` | 39 | the gRPC contract for every strategy: `Name`, `Minimize` without `Initialize`, empty streams and roads, a failing `fit` (answers `ok=false`, keeps serving), a failing `predict` (answers `-1`), out-of-range answers clamped, large messages |
-| `test_strategies.py` | 32 | the registry; every strategy answers a valid index, trained or not; the threshold and median logic of `max_curvature` and `curve_danger`; the calibrated threshold; `speed_hazard` equals `curve_danger` without trajectories, and learns from full ones with a calibrated threshold |
-| `test_speed_model.py` | 7 | the spline model bends where a line cannot; window statistics stay on the road; speed samples stop at the first OOB; the model learns that the car slows down in curves, with and without the physics profile |
+| `test_server.py` | 44 | the gRPC contract for every strategy: `Name`, `Minimize` without `Initialize`, empty streams and roads, a failing `fit` (answers `ok=false`, keeps serving), a failing `predict` (answers `-1`), out-of-range answers clamped, large messages |
+| `test_strategies.py` | 35 | the registry; every strategy answers a valid index, trained or not; the threshold and median logic of `max_curvature` and `curve_danger`; the calibrated threshold; `speed_hazard` equals `curve_danger` without trajectories, and learns from full ones with a calibrated threshold |
+| `test_conv_hazard.py` | 15 | the numpy networks equal a point-by-point version of PyTorch's layers, GELU included; the built-in model; PyTorch's logits on a SensoDat road; valid answers on every road; `Initialize` only calibrates the threshold, and keeps the built-in one with too few roads; at another OOB threshold, `conv_hazard` is `speed_hazard` |
+| `test_speed_model.py` | 9 | the spline model bends where a line cannot; window statistics stay on the road; speed samples stop at the first OOB; the model learns that the car slows down in curves, with and without the physics profile; a stored speed model predicts exactly the same |
 | `test_physics_profile.py` | 11 | the running minima equal a point-by-point loop; a straight road; braking before a curve within the limits; the smoothing leans backwards; fitting recovers a profile and never gets worse; Nelder–Mead |
 | `test_road_start.py` | 13 | a road that runs back over its start puts the car outside the lane, and the answer equals the official label; the OOB threshold; which roads pass behind their start; strategies answer such roads without training and leave them out of `fit`; `speed_hazard` learns from `Initialize` whether cars roll back there |
 | `test_config_and_cli.py` | 12 | defaults match the competition; environment variables and flags; friendly errors; the in-process self-check |
@@ -350,7 +372,8 @@ their results in [experiments/README.md](../experiments/README.md).
 
 | Item | Why it matters | Effort |
 |---|---|---|
-| Tag the final version before the deadline: the tag publishes the image, and `tool/README.md` must link it. `v1.0.0` and `v1.0.1`, which carries the licence, are public on ghcr.io since 17 Dec (steps in the README's *Publishing the image*) | the submission links a pre-built image | minutes |
+| Tag `v1.1.0` once `feat/ship-networks` is merged (it publishes the image with `conv_hazard`; `tool/README.md` already links it), and the final version before the deadline. `v1.0.0` and `v1.0.1` are public on ghcr.io since 17 Dec (steps in the README's *Publishing the image*) | the submission links a pre-built image | minutes |
+| Run the official evaluator on the `v1.1.0` image (`make eval-official`) | the first run of `conv_hazard` through Docker, MongoDB and the real evaluator; CI only runs the image offline | an hour |
 | Update the PR #2 description on GitHub | it is merged, but its description still says the strategy always answers `-1` (cosmetic) | minutes |
 
 ---
@@ -362,9 +385,9 @@ differently:
 
 | Meaning | Where we are | Known limit |
 |---|---|---|
-| 99 % right pass/fail decisions | 73.4 % (candidates: Path 4 up to 78.5 %, Path 8 up to 80.0 %) | **About 95–98 % at most.** Repeated runs of the same road agree on pass or fail 95.3 % of the time (fact 19), so the simulator's own randomness costs only a few points. The rest is the model: our best ranking has AUC 0.865 (Path 8), what 80 % right decisions needs (fact 21), and the threshold now costs about a point (fact 24). |
-| 99 % of answers within a few points | 19.1 % of all failing tests within ±5 (42 % of the failures we find); median distance 6.6 on found failures | **Possible in principle at ±2.** The label noise (fact 7) is only 1–3 points. The limit is predicting the car, not the label. |
-| 99 % exact index | 3.7 % on failing tests, mostly the start failures | **Not possible.** The label jumps 1–3 points between car samples, so even a perfect model would hit it only about half of the time. |
+| 99 % right pass/fail decisions | 79.1 % (`conv_hazard`; Path 8's best blend 80.0 %) | **About 95–98 % at most.** Repeated runs of the same road agree on pass or fail 95.3 % of the time (fact 19), so the simulator's own randomness costs only a few points. The rest is the model: our best ranking has AUC 0.865 (Path 8), what 80 % right decisions needs (fact 21), and the threshold now costs about a point (fact 24). |
+| 99 % of answers within a few points | 54 % of all failing tests within ±5 (83 % of the failures we find); median distance 2 on found failures | **Possible in principle at ±2.** The label noise (fact 7) is only 1–3 points. The limit is predicting the car, not the label. |
+| 99 % exact index | 9 % on failing tests | **Not possible.** The label jumps 1–3 points between car samples, so even a perfect model would hit it only about half of the time. |
 
 So "99 %" is a direction, not a target anyone can reach. In a competition
 without a leaderboard, the practical goal is to be **as close as the data
@@ -372,21 +395,19 @@ allows**, and closer than the other tools.
 
 **Realistic targets for the submission, to measure progress:**
 
-| Metric (5-fold CV, 5 seeds) | Before Path 1 (`curve_danger`) | Now (`speed_hazard`, after Paths 6 and 5) | Path 4's best variant (not shipped) | Path 8 with Path 4's ensemble (not shipped) | Target 15 Jan |
+| Metric (5-fold CV, 5 seeds) | Before Path 1 (`curve_danger`) | `speed_hazard` (`v1.0.1`) | Path 4's best variant (not shipped) | Now: `conv_hazard` (`v1.1.0`) | Target 15 Jan |
 |---|---|---|---|---|---|
-| Right pass/fail decisions | 70.7 % | 73.4 % | **78.5 %** | **79.1–80.0 %** | 75 % or more |
-| Pass/fail AUC | 0.725 | 0.766 | **0.838** | **0.864–0.865** | 0.78 or more |
-| Failures found (recall) | 33 % | **45 %, precision 67 % (reached)** | **69 %, precision 69 %** | **65–66 %, precision 72–73 %** | 45 % or more, at the same precision (about 65 %) |
-| Median distance, failures found | 11 points | **6.6 points (reached)** | **3.0 points** | **2 points** | 7 points or less |
-| Failing tests answered within ±10 points | 15.5 % | 32.3 % | **59.7 %** | **59–60 %** | 35 % or more |
-| Initialization / answer time | 2.7 s / 0.3 ms | 6 to 7 s / 1.3 to 1.8 ms | not measured; answers about 40 ms more (numpy trees) | not measured; 5 networks about 25–30 ms in a first numpy version, plus about 85 ms with Path 4's ensemble | under 10 s / about 1 ms |
+| Right pass/fail decisions | 70.7 % | 73.4 % | 78.5 % | **79.1 % (reached)** | 75 % or more |
+| Pass/fail AUC | 0.725 | 0.766 | 0.838 | **0.864 (reached)** | 0.78 or more |
+| Failures found (recall) | 33 % | 45 %, precision 67 % | 69 %, precision 69 % | **65 %, precision 72 % (reached)** | 45 % or more, at the same precision (about 65 %) |
+| Median distance, failures found | 11 points | 6.6 points | 3.0 points | **2 points (reached)** | 7 points or less |
+| Failing tests answered within ±10 points | 15.5 % | 32.3 % | 59.7 % | **59.5 % (reached)** | 35 % or more |
+| Initialization / answer time | 2.7 s / 0.3 ms | 6 to 7 s / 1.3 to 1.8 ms | not measured; answers about 40 ms more (numpy trees) | about 13 s / about 11 ms | under 10 s / about 1 ms |
 
-`speed_hazard` is 1.6 points short of the 75 % target; the candidates of
-Paths 4 and 8 pass every accuracy target, so the target now depends on
-shipping one (team decisions, section 4). Their cost is the answer time. Our
-stretch goal of 80 % is within Path 8's range, but not yet in every seed: the
-ranking it needs (AUC 0.865, fact 21) is reached, and the threshold is now the
-limit (fact 24).
+`conv_hazard` passes every accuracy target, in every seed; its cost is time,
+over both time targets. Our stretch goal of 80 % is not yet reached in every
+seed (79.0–79.6 % per seed): the ranking it needs (AUC 0.865, fact 21) is
+reached, and the threshold is now the limit (fact 24).
 
 ---
 
@@ -413,16 +434,17 @@ failures, 67 false alarms; 58 of the misses have P(fail) below 0.25), and
 
 Done on 14 Dec (PRs #6 and #5): `speed_hazard` as the image default, Path 6,
 Path 7 (not shipped) and the first step of Path 5. Done on 15 Dec, as
-experiments (PR #8, not shipped): Path 4 and a probe of Path 2; on 17 Dec,
-on the branch `feat/sequence-model`: Path 8 (details below). The rest, ranked by expected gain for the effort, with
-what we already measured:
+experiments (PR #8): Path 4 and a probe of Path 2; on 17 Dec (PR #9): Path 8.
+Done on 19 Dec, on the branch `feat/ship-networks`: Path 8 shipped as
+`conv_hazard` (details below). The rest, ranked by expected gain for the
+effort, with what we already measured:
 
 | # | Step | Evidence so far | Expected gain | Effort | Risk |
 |---|---|---|---|---|---|
-| 1 | **Ship a pre-trained model: Path 8's networks, alone or with Path 4's ensemble** | Path 8: 79.1–80.0 % right decisions, +5.7 to +6.6 points, better than Path 4's best in every seed; median distance 2; 59–60 % of failing tests within ±10 | about +6 points of right decisions | first three team decisions (rules, which collections, answer time; the licence is settled); then 2–3 days: a fast numpy forward pass with tests (and Path 4's tree evaluator if the average keeps it), the built-in model and threshold in the image | medium: the decisions; answers take about 25–30 ms (5 networks, first numpy version), 85 ms more with Path 4's ensemble, instead of 1.5 ms |
-| 2 | **Toward a sure 80 %: a steadier threshold, or a better ranking** | Path 8 has the AUC that 80 % needs (0.865), but the rules lose 0.4–1.6 points to the best threshold (fact 24); 5 more networks of the same kind added +0.001 AUC | about half a point if the threshold steadies | 1–3 days per idea | high |
-| 3 | **Path 5, the rest: the built-in model** | without `Initialize`, `speed_hazard` answers with `curve_danger`'s built-in model; Path 4's model would be built in already | sensible answers without `Initialize` | half a day | low |
-| 4 | **Path 3: a "where" model inside the failing curve** | 15 % of found failures are more than 20 points off; 41 % within ±5 (with `speed_hazard`; Path 4's model already halves the median distance) | more answers within ±5 | 2–3 days | medium |
+| 1 | **Merge, tag `v1.1.0` and run the official evaluator on the image** | `conv_hazard` gives the experiment's answers in the tool (79.0 % with seed 42), and 78.9 % in the official flow, in one process; CI runs the image offline | the submitted image is the one we measured | an hour | low |
+| 2 | **Toward a sure 80 %: a steadier threshold, or a better ranking** | the networks have the AUC that 80 % needs (0.864), but the rules lose 0.4–1.6 points to the best threshold (fact 24); 5 more networks of the same kind added +0.001 AUC | about half a point if the threshold steadies | 1–3 days per idea | high |
+| 3 | **`conv_hazard` at OOB threshold 0.25** | the organizers may use it; there `conv_hazard` is `speed_hazard`, because the networks learned the 0.5 labels | Path 8's gain at 0.25 too, if it holds there | 1–2 days: new labels, 5 networks, about 90 minutes of training | medium |
+| 4 | **Path 3: a "where" model inside the failing curve** | with `conv_hazard`, 83 % of the failures found are within ±5 and 7–8 % more than 20 points off | more answers within ±5 | 2–3 days | medium |
 
 The gradient boosting speed model (Path 7's fallback, step 2 before) is
 dropped: with Path 4's boosted hazard model it made the AUC worse (0.822
@@ -443,42 +465,36 @@ smaller than Path 4's.
 
 ### The steps in detail
 
-#### Ship a pre-trained model (team decisions, then 2–3 days)
+#### Ship a pre-trained model (done: `conv_hazard`, 19 Dec)
 
-* **Now Path 8's networks** (see "Path 8" below): they rank better than Path
-  4's trees, and the 5 networks trained on all 34 collections rank alone as
-  well as 10 networks averaged with Path 4's ensemble. Everything below
-  applies to them too. Their numpy evaluator is a forward pass (written, it
-  gives PyTorch's logits; to be made faster) instead of a tree walker, and
-  for decision 3 they gain from all 34 collections when they know the
-  generator.
-
-* **What:** a gradient boosting hazard model on `speed_hazard`'s inputs (and
-  the road context), trained once, before the submission, on the 18,168 roads
-  of SensoDat's other Frenetic and FreneticV collections, and built into the
-  image with its fixed speed model. `Initialize` only chooses the threshold on
-  the competition's tests; without it, a built-in threshold answers.
-* **Team decisions first:**
-  1. **Licence: settled on 17 Dec.** SensoDat and the upstream repository
-     are GPL-3.0, and so is our tool now (GPL-3.0-or-later), so a model
-     trained on SensoDat ships under SensoDat's own licence.
-  2. **Rules:** [competition-rules.md](competition-rules.md) says nothing about
-     models trained on other data. We do not guess what the organizers allow:
-     the team decides, and the paper says which collections the model saw.
-  3. **Which roads:** the Frenetic collections only (the best on Frenetic
-     roads), or all 34 (AUC 0.826 instead of 0.829, perhaps more robust if the
-     final evaluation uses other generators).
-  4. **Accuracy against answer time:** the 8-model ensemble (AUC 0.840)
-     answers in about 85 ms, one model (AUC 0.837) in about 7 ms;
-     `speed_hazard` takes 1.5 ms. Time to minimize is one of the criteria.
-* **Then:** a numpy evaluator of the exported trees, so the image needs no
-  scikit-learn (on a test model it gave exactly scikit-learn's answers); a
-  script that trains the model and writes its arrays; tests; the threshold
-  rule (`rate`, as many predicted failures as the training roads have: the
-  best on average over 14 models); `make eval-local` and the official
-  evaluator.
+* **What shipped:** Path 8's 5 networks trained on all 34 collections, alone,
+  with the `calibrated` threshold rule. The blend with Path 4's ensemble at
+  the weight the Frenetic roads choose (0.9) adds nothing on our roads
+  (79.12 % against 79.15 %), and without the trees the image needs no tree
+  evaluator and answers faster.
+* **The team decisions** (19 Dec):
+  1. **Licence:** settled on 17 Dec. SensoDat and the upstream repository
+     are GPL-3.0, and so is our tool (GPL-3.0-or-later).
+  2. **Rules:** neither `2027.md` nor the organizers' forum answers forbid
+     or allow models trained on other data. The one other 2027 submission,
+     IM4SDC, ships a network pre-trained on SensoDat roads
+     ([competition-rules.md](competition-rules.md#the-forum-and-other-submissions)).
+     We ship ours, and the tool's README and the paper say which collections
+     it learned from.
+  3. **Which roads:** all 34 collections, each road flagged with its
+     generator: they rank our roads best (fact 23).
+  4. **Accuracy against answer time:** about 11 ms per answer and 13 s for
+     `Initialize`, against 1–2 ms and 5–6 s, for about 6 points of right
+     decisions. Time to minimize is one of the criteria, with no published
+     weight.
+* **How:** `path8_sequence_model.py --part export` writes the model file
+  (2.4 MB): the networks' weights, the speed model of their inputs and the
+  built-in threshold. Then it reads the file back through the tool: the
+  tool's inputs equal the training inputs within 4.4e-8, its logits
+  PyTorch's within 3.3e-6. `conv_net.py` runs the networks in numpy; 15 tests
+  check them, among them PyTorch's logits on a SensoDat road.
 * **What it is not:** a lookup of roads. None of the training roads is one of
-  ours (fact 18), and the model keeps tree weights only.
+  ours (fact 18), and the model keeps network weights only.
 
 #### Toward a sure 80 %: a steadier threshold, or a better ranking (1–3 days per idea)
 
@@ -498,20 +514,20 @@ smaller than Path 4's.
 #### Path 5: the rest (half a day)
 
 * **Done: the decision threshold** (details below, in "Path 5's first step").
-* **Bagging:** Path 4's ensembles already average several models. For
-  `speed_hazard` it might add 0.2 points; worth it only if `speed_hazard`
-  stays the shipped strategy.
+* **Bagging:** `conv_hazard` already averages five networks; 5 more added
+  +0.001 AUC (Path 8).
 * **Threshold 0.25:** the organizers may use it. The new threshold rule is
   checked there (+0.32 points); Path 6 too (right decisions do not change, 2.1
-  points more failing tests within ±10). Path 4's model is not checked at 0.25
-  yet: its labels and training rows must be rebuilt at that threshold.
+  points more failing tests within ±10). `conv_hazard`'s networks learned the 0.5
+  labels: at 0.25 the tool is `speed_hazard`, until networks learn the 0.25
+  labels (step 3).
 * **No `Initialize`:** keep the built-in weights current, and regenerate them
   with `uv run python -m sdc_minimizer.strategies.curve_danger` after every
   model change (done for Path 6; Path 5 did not change `curve_danger`).
   `speed_hazard` has no built-in speed model: without `Initialize` it answers
   with `curve_danger`'s built-in model and its tuned threshold (0.537). The
-  road-start check needs no `Initialize`; input R does. Path 4's model would
-  be built in, speed model and threshold included.
+  road-start check needs no `Initialize`; input R does. `conv_hazard` is built
+  in: networks, speed model and threshold (0.279).
 
 #### Path 3: a dedicated "where" model inside the failing curve (2–3 days)
 
@@ -525,7 +541,7 @@ smaller than Path 4's.
   make this matter.
 * **Measure:** within ±5 and ±10 on found failures, and the median distance.
 
-#### Path 8: a convolutional hazard model (done: not shipped yet)
+#### Path 8: a convolutional hazard model (done: shipped as `conv_hazard`)
 
 * **Result** (5 seeds × 5 folds; tables in
   [experiments/README.md](../experiments/README.md#path-8-a-convolutional-hazard-model-trained-on-path-4s-roads)):
@@ -546,8 +562,12 @@ smaller than Path 4's.
   24).
 * **Caveat:** two blend weights that tie on Frenetic roads differ by 0.9 points
   on ours, so expect about 79–80 % on new roads of this kind.
+* **Shipped** on 19 Dec as `conv_hazard`: the 5 networks of all 34
+  collections alone, 79.1 % (see "Ship a pre-trained model" above). For a
+  score like the one the organizers suggest, the median answer is as good as
+  the alternatives (fact 25).
 
-#### Path 4: more training data (done: not shipped yet)
+#### Path 4: more training data (done: not shipped; its roads train `conv_hazard`)
 
 * **Result** (5 seeds × 5 folds; tables in
   [experiments/README.md](../experiments/README.md#path-4-training-on-more-sensodat-collections)):
@@ -693,6 +713,9 @@ All of these were cross-validated on SensoDat:
 | Path 8: the network without the hand-made curve inputs (signed curvature, curvature dynamics, speed and road context only) | **Worse** on held-out Frenetic roads: AUC 0.884 against 0.891. |
 | Path 8: 5 more networks of the same kind (another split of the groups) | AUC +0.001 on our roads; about the same right decisions. |
 | Path 8: a fixed threshold of 0.5 for the networks | **Worse:** 77.7–78.5 %, against 79–80 % with the rules. The networks learn on roads that fail less often than ours. |
+| Path 8: averaged with Path 4's ensemble at the weight the Frenetic roads choose (0.9) | No gain on our roads: 79.12 % against 79.15 % for the networks alone (0.8 makes 80.02 %, but only our roads choose it). Shipped alone. |
+| Path 8: the likeliest point, or the point of the best expected score 1 / (1 + distance / c), instead of the median | No gain: the scores move by less than 0.01 (fact 25). |
+| Path 8 in the image: GELU by its tanh approximation, or by a lookup table | The tanh form is faster but moves the logits by 2.4e-3; the table is not faster. The image keeps the exact GELU. |
 
 **Lesson:** the per-point hazard structure of `curve_danger` is the right
 backbone. Better per-point inputs paid off when they came from what the car
@@ -711,9 +734,9 @@ limit.
 | Week | Focus |
 |---|---|
 | 13 Dec | **Done:** the base (PRs #1–#3); Path 1, shipped as `speed_hazard` (PR #4). Probes for the next steps. |
-| 14–20 Dec | **Done:** `speed_hazard` as the image default; Path 6 (road start); Path 7 (physics speed profile, not shipped); Path 5's first step, the threshold (PRs #6 and #5); Path 4 and the probe of Path 2 (experiments, PR #8); the name, CurveCut, the image on ghcr.io (`v1.0.1`), the licence (GPL-3.0-or-later) and the authors in the README (17 Dec); Path 8 (experiments, branch `feat/sequence-model`, 17 Dec). **Next:** the team decisions on the pre-trained model (rules, which roads, answer time). |
-| 21–27 Dec | If the team says yes: ship the pre-trained model (Path 8's networks and a fast numpy forward pass, with or without Path 4's trees; built-in model and threshold, tests, official run). If not: `speed_hazard` stays, and the time goes to Path 3 and the rest of Path 5. |
-| 28 Dec – 3 Jan | The rest of Path 5 (built-in weights; the pre-trained model at OOB threshold 0.25). One idea toward a sure 80 % (a steadier threshold) if time allows. |
+| 14–20 Dec | **Done:** `speed_hazard` as the image default; Path 6 (road start); Path 7 (physics speed profile, not shipped); Path 5's first step, the threshold (PRs #6 and #5); Path 4 and the probe of Path 2 (experiments, PR #8); the name, CurveCut, the image on ghcr.io (`v1.0.1`), the licence (GPL-3.0-or-later) and the authors in the README (17 Dec); Path 8 (experiments, PR #9, 17 Dec); what the organizers said in the forum, and `conv_hazard`, Path 8 shipped as the image default (branch `feat/ship-networks`, 19 Dec). **Next:** merge, tag `v1.1.0`, the official run. |
+| 21–27 Dec | The official run of `v1.1.0`. One idea toward a sure 80 % (a steadier threshold). `conv_hazard` at OOB threshold 0.25 (networks trained on those labels). |
+| 28 Dec – 3 Jan | More toward a sure 80 % if the first idea helps; otherwise Path 3. |
 | 4–10 Jan | Path 3 if time allows. Feature freeze, regenerate built-in weights, final CV and official run. |
 | 11–15 Jan | Submission: tag the final version (the tag publishes the image), offline check, pull request to the competition repository. |
 
@@ -726,9 +749,9 @@ After the submission, the same numbers and lessons feed the tool paper
 
 ```bash
 make sensodat-up                                  # once: data into MongoDB + local cache
-make eval-local STRATEGY=speed_hazard             # 5-fold CV; also never_fails, random_point, max_curvature, curve_danger
+make eval-local STRATEGY=conv_hazard              # 5-fold CV; also never_fails, random_point, max_curvature, curve_danger, speed_hazard
 make eval-local STRATEGY=speed_hazard ARGS="--oob-threshold 0.25"
-make docker-build && make docker-run              # the image's default strategy is speed_hazard
+make docker-build && make docker-run              # the image's default strategy is conv_hazard
 make eval-official                                # second terminal: the official evaluator
 make verify-ground-truth                          # our labels vs the evaluator's
 make test && make lint
@@ -739,7 +762,7 @@ uv run python experiments/path5_threshold.py --part cv           # Path 5's thre
 uv run python experiments/path4_more_data.py --part fetch        # Path 4: once, 12.9 GB; then --part overlap, transfer, cv
 uv run --with scikit-learn python experiments/path4_more_data.py --part boost   # Path 4's boosted models, about 10 minutes
 uv run --with scikit-learn python experiments/path2_margins.py   # the probe of Path 2, about 20 minutes
-uv run --with scikit-learn python experiments/path8_sequence_model.py --part inputs   # Path 8; then --part train (--with torch), blend, evaluate
+uv run --with scikit-learn python experiments/path8_sequence_model.py --part inputs   # Path 8; then --part train (--with torch), blend, evaluate, answers, export
 uv run python experiments/next_steps_probes.py --part records    # then --part mistakes, road-start, learning-curve, ...
 ```
 

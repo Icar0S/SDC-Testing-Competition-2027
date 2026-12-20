@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from sdc_minimizer.config import Settings
 from sdc_minimizer.strategies.base import Strategy
+from sdc_minimizer.strategies.conv_hazard import ConvHazard
 from sdc_minimizer.strategies.curve_danger import CurveDanger
 from sdc_minimizer.strategies.max_curvature import MaxCurvature
 from sdc_minimizer.strategies.never_fails import NeverFails
@@ -21,6 +22,7 @@ _REGISTERED: tuple[type[Strategy], ...] = (
     MaxCurvature,
     CurveDanger,
     SpeedHazard,
+    ConvHazard,
 )
 
 #: Registry of all strategies, keyed by their ``name``.

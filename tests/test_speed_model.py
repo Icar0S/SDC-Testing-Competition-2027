@@ -99,3 +99,23 @@ def test_speed_model_needs_enough_samples():
     assert model.physics is None
     with pytest.raises(RuntimeError):
         model.predict(np.zeros(3), np.arange(3.0))
+
+
+def test_a_stored_speed_model_predicts_exactly_the_same():
+    model, fitted = fit_speed_model(training_roads(), physics=False)
+    assert fitted
+    stored = {name: value.copy() for name, value in model.state().items()}
+
+    restored = SpeedModel.from_state(stored)
+
+    road = turning_road(n_straight=40, radius=10.0, angle_deg=90.0)
+    assert restored.is_fitted
+    assert np.array_equal(restored.predict(*shape(road)), model.predict(*shape(road)))
+
+
+def test_only_a_fitted_speed_model_without_physics_can_be_stored():
+    with pytest.raises(RuntimeError):
+        SpeedModel().state()
+    model, _ = fit_speed_model(training_roads(), physics=True)
+    with pytest.raises(ValueError):
+        model.state()

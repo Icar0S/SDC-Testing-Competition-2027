@@ -32,8 +32,10 @@ size):
    is better) and the median distance to the true point (lower is better).
 6. **Where we are, and what is next.**
 
-The figure shows `main` on 15 Dec 2026; the
-[roadmap](docs/status-and-roadmap.md) always has the current numbers. To change
+The figure shows `main` on 15 Dec 2026, when the image's strategy was
+`speed_hazard`. Since `v1.1.0` it is `conv_hazard`, which brings a hazard model
+pre-trained on other SensoDat roads (see [Current baselines](#current-baselines)).
+The [roadmap](docs/status-and-roadmap.md) always has the current numbers. To change
 the figure, open [`docs/methodology-figure.excalidraw`](docs/methodology-figure.excalidraw)
 (or the [Portuguese version](docs/methodology-figure-pt-BR.excalidraw)) at
 [excalidraw.com](https://excalidraw.com), then export the PNG again.
@@ -187,19 +189,23 @@ threshold 0.5), measured with `make eval-local`:
 | `random_point` | 34.5 % | 61 points | 866 (299) | 0.2 % | 0.000 s | 0.001 ms |
 | `max_curvature` | 43.1 % | 21 points | 718 (262) | 13.3 % | about 3 s | 0.03 ms |
 | `curve_danger` | 71.6 % | 10 points | 159 (106) | 60.0 % | about 5 s | 0.7 ms |
-| `speed_hazard` | **74.0 %** | **7 points** | 194 (134) | 59.8 % | about 7 s | 1.7 ms |
+| `speed_hazard` | 74.0 % | 7 points | 194 (134) | 59.8 % | about 7 s | 1.7 ms |
+| `conv_hazard` | **79.0 %** | **2 points** | 275 (196) | 59.6 % | about 11 s | 11.6 ms |
 
 These are seed 42. Over 5 seeds (see
-[experiments/README.md](experiments/README.md)), `speed_hazard` makes 73.4 %
-right decisions and `curve_danger` 71.5 %; their median distances are 6 to 7
-and 9 to 10 points in every seed. The official evaluator, which trains and
-tests on the same 866 tests, gives `speed_hazard` 75.1 %; with a threshold
-tuned on those same tests it gave 75.4 % (see lesson 7). Timings vary from day
-to day on the same laptop: measured in one process, the road-start check
+[experiments/README.md](experiments/README.md)), `conv_hazard` makes 79.1 %
+right decisions (79.0 to 79.6 % per seed), `speed_hazard` 73.4 % and
+`curve_danger` 71.5 %; their median distances are 2, 6 to 7 and 9 to 10 points
+in every seed. `conv_hazard`'s fit only chooses its threshold (lesson 8); its
+time goes to running the networks on every training road. The official flow,
+which trains and tests on the same 866 tests (`ARGS="--split none"`), gives
+`conv_hazard` 78.9 % and `speed_hazard` 75.1 %; with a threshold tuned on
+those same tests `speed_hazard` gave 75.4 % (see lesson 7). Timings vary from
+day to day on the same laptop: measured in one process, the road-start check
 (lesson 6) adds about 0.1 ms per answer to `curve_danger` and 0.3 ms to
 `speed_hazard`.
 
-Seven lessons for the next strategy:
+Eight lessons for the next strategy:
 1. **Two thirds of the tests pass**, so answering `-1` everywhere already makes
    65.5 % right decisions. Predict a failure only where it is the likelier
    outcome.
@@ -230,6 +236,14 @@ Seven lessons for the next strategy:
    training roads fail half of the time, from a calibration on all of them:
    about 0.50 at OOB threshold 0.5, 0.40 at 0.25, where its probabilities are
    too low. That makes 0.5 more right decisions per 100 unseen tests.
+8. **Learn from other roads too.** `Initialize` streams 866 tests at most, but
+   SensoDat has 34 more collections run with the competition's settings.
+   `conv_hazard`'s five networks learned from 30,628 of their roads, never
+   from `campaign_11_frenetic`, so `Initialize` only has to choose their
+   threshold. They read the whole road, about 62 points each way, which ranks
+   the roads better than models of one point at a time
+   ([experiments/README.md](experiments/README.md), Paths 4 and 8). They run
+   in numpy (`conv_net.py`), so the image needs no machine-learning framework.
 
 ## Project structure
 
@@ -238,6 +252,7 @@ Seven lessons for the next strategy:
 | `tool/` | **Everything that ships to the competition**: `Dockerfile`, `LICENSE.md`, `README.md` for the organizers, `requirements.lock`, and the `sdc_minimizer` package |
 | `tool/src/sdc_minimizer/server.py` | The gRPC server, a thin adapter that converts, delegates and never crashes |
 | `tool/src/sdc_minimizer/strategies/` | The prediction algorithms; add yours here |
+| `tool/src/sdc_minimizer/conv_net.py`, `models/` | `conv_hazard`'s networks in numpy, and its model file (written by `experiments/path8_sequence_model.py --part export`) |
 | `tool/src/sdc_minimizer/geometry.py` | Lane, out-of-bounds rule, curvature (the official ground-truth logic) |
 | `tool/src/sdc_minimizer/generated/` | gRPC stubs made by `make proto`; do not edit |
 | `proto/` | The official `interface_2027.proto`, vendored unchanged |
@@ -274,7 +289,7 @@ To draw one test (lane, trajectory, observed and predicted OOB point) as a PNG:
 - [x] Self-contained **`tool/`** directory with its own `Dockerfile`
 - [x] **`LICENSE.md`** in `tool/`: GPL-3.0, the license of the competition repository (see [License](#license))
 - [x] Tool name: **CurveCut** (`TOOL_NAME` in `tool/src/sdc_minimizer/config.py`)
-- [x] **Pre-built image** on ghcr.io, public, linked in `tool/README.md` (`v1.0.1`, with the license inside, since 17 Dec; tag the final version before the deadline, see [Publishing the image](#publishing-the-image))
+- [x] **Pre-built image** on ghcr.io, public, linked in `tool/README.md` (`v1.0.1`, with the license inside, since 17 Dec; `v1.1.0`, with `conv_hazard`, once its tag is pushed; tag the final version before the deadline, see [Publishing the image](#publishing-the-image))
 - [x] Authors listed ([Authors](#authors))
 - [ ] GPU: not used yet. If a model needs it, switch the base image (see the note in `tool/Dockerfile`)
 
@@ -288,14 +303,14 @@ the image from `tool/`, runs the offline check on it, and only then pushes
 
 1. **Set the version.** It is in three places: `tool/pyproject.toml`,
    `tool/src/sdc_minimizer/__init__.py` and the link in `tool/README.md`
-   (now `1.0.1`). For a new release, change all three, run `make lock` and
+   (now `1.1.0`). For a new release, change all three, run `make lock` and
    `make test` (a test checks that they agree), and commit to `main`.
 2. **Wait until CI passes on `main`.**
 3. **Tag that commit and push the tag:**
 
    ```bash
-   git tag v1.0.1
-   git push origin v1.0.1
+   git tag v1.1.0
+   git push origin v1.1.0
    ```
 
    The workflow stops if the tag is not `v` plus the version of step 1.
@@ -306,8 +321,8 @@ the image from `tool/`, runs the offline check on it, and only then pushes
 5. **Check it like the organizers will**, without logging in to ghcr.io:
 
    ```bash
-   docker pull ghcr.io/icar0s/curvecut:v1.0.1
-   make docker-run IMAGE=ghcr.io/icar0s/curvecut:v1.0.1
+   docker pull ghcr.io/icar0s/curvecut:v1.1.0
+   make docker-run IMAGE=ghcr.io/icar0s/curvecut:v1.1.0
    ```
 
 Give the organizers the version tag, never `latest`: `latest` moves with every
