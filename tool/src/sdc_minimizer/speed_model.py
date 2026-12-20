@@ -23,7 +23,7 @@ off by default (``experiments/path7_physics_speed.py``).
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -150,6 +150,30 @@ class SplineRidge:
         """Return the predictions for inputs ``x``."""
         return self.intercept_ + ((self._basis(x) - self.mean_) / self.std_) @ self.coef_
 
+    def state(self) -> dict[str, NDArray[np.float64]]:
+        """The fitted model as plain arrays, to store it in a file (see :meth:`from_state`)."""
+        return {
+            "input": self.input_.astype(np.float64),
+            "knot": self.knot_,
+            "mean": self.mean_,
+            "std": self.std_,
+            "intercept": np.array([self.intercept_]),
+            "coef": self.coef_,
+        }
+
+    @classmethod
+    def from_state(cls, state: Mapping[str, NDArray[np.float64]]) -> SplineRidge:
+        """The fitted model that :meth:`state` returned; it predicts exactly the same."""
+        ridge = cls()
+        ridge.input_ = np.asarray(state["input"]).astype(np.int64)
+        ridge.knot_ = np.asarray(state["knot"], dtype=np.float64)
+        ridge.hinge_ = ~np.isnan(ridge.knot_)
+        ridge.mean_ = np.asarray(state["mean"], dtype=np.float64)
+        ridge.std_ = np.asarray(state["std"], dtype=np.float64)
+        ridge.intercept_ = float(np.asarray(state["intercept"]).reshape(-1)[0])
+        ridge.coef_ = np.asarray(state["coef"], dtype=np.float64)
+        return ridge
+
 
 @dataclass(frozen=True)
 class SpeedSamples:
@@ -267,3 +291,23 @@ class SpeedModel:
         if self.model is None:
             raise RuntimeError("SpeedModel.predict called before a successful fit")
         return self.model.predict(self.inputs(kappa, s))
+
+    def state(self) -> dict[str, NDArray[np.float64]]:
+        """The fitted model as plain arrays, to store it in a file (see :meth:`from_state`).
+
+        Raises:
+            RuntimeError: Before a successful fit.
+            ValueError: With the physics profile, which is not stored.
+        """
+        if self.model is None:
+            raise RuntimeError("SpeedModel.state called before a successful fit")
+        if self.physics is not None:
+            raise ValueError("a speed model with the physics profile cannot be stored")
+        return self.model.state()
+
+    @classmethod
+    def from_state(cls, state: Mapping[str, NDArray[np.float64]]) -> SpeedModel:
+        """A fitted speed model (without the physics profile) from :meth:`state`'s arrays."""
+        model = cls()
+        model.model = SplineRidge.from_state(state)
+        return model
